@@ -1,5 +1,32 @@
 <?php
 
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome')->name('home');
+
+Route::middleware('guest')->group(function (): void {
+    Route::livewire('/login', 'pages::auth.login')->name('login');
+});
+
+Route::post('/logout', function (Request $request): RedirectResponse {
+    Auth::guard('web')->logout();
+
+    $request->session()->invalidate();
+    $request->session()->regenerateToken();
+
+    return redirect()->route('login');
+})->middleware('auth')->name('logout');
+
+Route::middleware('auth')->prefix('admin')->name('admin.')->group(function (): void {
+    Route::livewire('/', 'pages::admin.dashboard')->name('dashboard');
+    Route::livewire('/orders', 'pages::admin.orders')->name('orders');
+    Route::livewire('/products', 'pages::admin.products')->name('products');
+    Route::livewire('/customers', 'pages::admin.customers')->name('customers');
+    Route::livewire('/tasks', 'pages::admin.tasks')->name('tasks');
+    Route::livewire('/transactions', 'pages::admin.transactions')->name('transactions');
+    Route::livewire('/vendors', 'pages::admin.vendors')->name('vendors');
+    Route::livewire('/ui-kit', 'pages::admin.ui-kit')->name('ui-kit');
+});

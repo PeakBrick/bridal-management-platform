@@ -80,6 +80,17 @@ return [
 
     'locale' => env('APP_LOCALE', 'en'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Display Currency
+    |--------------------------------------------------------------------------
+    |
+    | The ISO 4217 currency code used when the admin panel formats amounts.
+    |
+    */
+
+    'currency' => env('APP_CURRENCY', 'USD'),
+
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
 
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
