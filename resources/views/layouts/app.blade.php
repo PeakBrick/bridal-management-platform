@@ -3,6 +3,8 @@
         __('Overview') => [
             ['label' => __('Dashboard'), 'route' => 'admin.dashboard', 'icon' => 'layout-dashboard'],
             ['label' => __('Orders'), 'route' => 'admin.orders', 'icon' => 'shopping-bag'],
+            ['label' => __('Categories'), 'route' => 'admin.product-categories', 'icon' => 'package'],
+            ['label' => __('Gallery'), 'route' => 'admin.gallery', 'icon' => 'image'],
             ['label' => __('Products'), 'route' => 'admin.products', 'icon' => 'shirt'],
             ['label' => __('Customers'), 'route' => 'admin.customers', 'icon' => 'users'],
             ['label' => __('Tasks'), 'route' => 'admin.tasks', 'icon' => 'kanban'],
@@ -63,7 +65,7 @@
                         <p class="px-3 pb-2 text-[0.6875rem] font-semibold tracking-wider text-stone-400 uppercase">{{ $section }}</p>
                         <div class="flex flex-col gap-1">
                             @foreach ($items as $item)
-                                <x-admin.nav-item :href="route($item['route'])" :icon="$item['icon']" :active="request()->routeIs($item['route'])">
+                                <x-admin.nav-item :href="route($item['route'])" :icon="$item['icon']" :active="request()->routeIs($item['route'], $item['route'].'.*')">
                                     {{ $item['label'] }}
                                 </x-admin.nav-item>
                             @endforeach

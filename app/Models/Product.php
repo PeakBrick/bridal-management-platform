@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\MediaType;
 use App\Enums\ProductLocation;
 use App\Enums\ProductStatus;
 use Carbon\CarbonImmutable;
@@ -11,12 +12,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 /**
  * @property int $id
  * @property int $product_category_id
  * @property string $name
- * @property string $cleaning_amount
  * @property string|null $suggested_rent_amount
  * @property ProductStatus $status
  * @property ProductLocation $current_location
@@ -27,7 +29,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'product_category_id',
     'name',
-    'cleaning_amount',
     'suggested_rent_amount',
     'status',
     'current_location',
@@ -38,12 +39,14 @@ class Product extends Model
     /** @use HasFactory<ProductFactory> */
     use HasFactory;
 
+    const string MORPH_ALIAS = 'product';
+
     /**
      * @var array<string, mixed>
      */
     protected $attributes = [
-        'status' => 'active',
-        'current_location' => 'in_store',
+        'status' => ProductStatus::Active,
+        'current_location' => ProductLocation::InStore,
         'rent_count' => 0,
     ];
 
@@ -53,7 +56,6 @@ class Product extends Model
     protected function casts(): array
     {
         return [
-            'cleaning_amount' => 'decimal:2',
             'suggested_rent_amount' => 'decimal:2',
             'status' => ProductStatus::class,
             'current_location' => ProductLocation::class,
@@ -75,5 +77,29 @@ class Product extends Model
     public function orderItems(): HasMany
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    /**
+     * Images and videos attached to the product, in display order.
+     *
+     * @return MorphMany<MediaAttachment, $this>
+     */
+    public function mediaAttachments(): MorphMany
+    {
+        return $this->morphMany(MediaAttachment::class, 'attachable')->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * The first image in the product's media order, used as its thumbnail in lists.
+     * Videos are skipped, so a product whose cover is a video still shows a still image.
+     *
+     * @return MorphOne<MediaAttachment, $this>
+     */
+    public function coverImage(): MorphOne
+    {
+        return $this->morphOne(MediaAttachment::class, 'attachable')->ofMany(
+            ['sort_order' => 'min', 'id' => 'min'],
+            fn ($query) => $query->whereRelation('media', 'type', MediaType::Image),
+        );
     }
 }

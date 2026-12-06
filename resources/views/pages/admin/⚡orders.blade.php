@@ -148,7 +148,7 @@ new #[Title('Orders')] class extends Component {
             <div class="-mx-1 overflow-x-auto px-1 scrollbar-thin">
                 <x-admin.segmented
                     wire:model.live="status"
-                    :options="['' => __('All').' · '.$this->statusCounts['']] + collect(\App\Enums\OrderStatus::cases())->mapWithKeys(fn ($case) => [$case->value => $case->label().' · '.$this->statusCounts[$case->value]])->all()"
+                    :options="['' => __('All').' · '.$this->statusCounts['']] + collect(OrderStatus::cases())->mapWithKeys(fn ($case) => [$case->value => $case->label().' · '.$this->statusCounts[$case->value]])->all()"
                 />
             </div>
 
@@ -209,7 +209,7 @@ new #[Title('Orders')] class extends Component {
 
                                     <x-admin.dropdown.item icon="receipt" wire:click="showOrder({{ $order->id }})">{{ __('View details') }}</x-admin.dropdown.item>
                                     <x-admin.dropdown.separator />
-                                    @foreach (\App\Enums\OrderStatus::cases() as $statusOption)
+                                    @foreach (OrderStatus::cases() as $statusOption)
                                         @continue($statusOption === $order->status)
                                         <x-admin.dropdown.item icon="check" wire:click="updateStatus({{ $order->id }}, '{{ $statusOption->value }}')">{{ __('Mark :status', ['status' => Str::lower($statusOption->label())]) }}</x-admin.dropdown.item>
                                     @endforeach
@@ -290,8 +290,8 @@ new #[Title('Orders')] class extends Component {
         <x-slot:footer>
             @if ($order = $this->viewingOrder)
                 <x-admin.button variant="ghost-danger" icon="trash" class="mr-auto" wire:click="delete({{ $order->id }})" wire:confirm="{{ __('Delete order #:id? This cannot be undone.', ['id' => $order->id]) }}">{{ __('Delete') }}</x-admin.button>
-                @if ($order->status !== \App\Enums\OrderStatus::Completed)
-                    <x-admin.button icon="check" wire:click="updateStatus({{ $order->id }}, '{{ \App\Enums\OrderStatus::Completed->value }}')">{{ __('Mark completed') }}</x-admin.button>
+                @if ($order->status !== OrderStatus::Completed)
+                    <x-admin.button icon="check" wire:click="updateStatus({{ $order->id }}, '{{ OrderStatus::Completed->value }}')">{{ __('Mark completed') }}</x-admin.button>
                 @endif
             @endif
         </x-slot:footer>

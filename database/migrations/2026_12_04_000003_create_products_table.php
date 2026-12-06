@@ -15,10 +15,9 @@ return new class extends Migration
             $table->id();
             $table->foreignId('product_category_id')->constrained();
             $table->string('name');
-            $table->decimal('cleaning_amount', 12, 2)->default(0);
             $table->decimal('suggested_rent_amount', 12, 2)->nullable();
             $table->string('status')->default('active')->index();
-            $table->string('current_location')->default('in_store')->index();
+            $table->string('current_location')->index();
             $table->unsignedInteger('rent_count')->default(0);
             $table->timestamps();
         });

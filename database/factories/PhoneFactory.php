@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Country;
 use App\Models\Customer;
 use App\Models\Phone;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -21,6 +22,7 @@ class PhoneFactory extends Factory
         return [
             'phoneable_type' => Customer::class,
             'phoneable_id' => Customer::factory(),
+            'country_id' => fn (): int => Country::query()->inRandomOrder()->value('id') ?? Country::factory()->create()->id,
             'phone' => fake()->phoneNumber(),
             'is_primary' => false,
         ];

@@ -3,7 +3,12 @@
     'name',
     'title' => null,
     'description' => null,
+    'maxWidth' => 'md',
 ])
+
+@php
+    $widths = ['md' => 'max-w-md', 'lg' => 'max-w-lg', 'xl' => 'max-w-xl', '2xl' => 'max-w-2xl'];
+@endphp
 
 <div
     x-data="{ open: false }"
@@ -28,12 +33,15 @@
         x-transition:leave="transform transition duration-200 ease-in"
         x-transition:leave-start="translate-x-0"
         x-transition:leave-end="translate-x-full"
-        class="fixed inset-y-0 right-0 flex w-full max-w-md flex-col bg-white shadow-2xl ring-1 ring-stone-900/5 sm:rounded-l-2xl"
+        @class([
+            'fixed inset-y-0 right-0 flex w-full flex-col bg-white shadow-2xl ring-1 ring-stone-900/5 sm:rounded-l-2xl',
+            $widths[$maxWidth] ?? $widths['md'],
+        ])
     >
         <header class="flex items-start justify-between gap-4 border-b border-stone-100 px-6 py-5">
-            <div>
+            <div class="min-w-0">
                 @if ($title)
-                    <h2 class="text-lg font-semibold text-stone-900">{{ $title }}</h2>
+                    <h2 class="text-lg font-semibold break-words text-stone-900">{{ $title }}</h2>
                 @endif
                 @if ($description)
                     <p class="mt-1 text-sm text-stone-500">{{ $description }}</p>

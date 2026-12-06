@@ -26,7 +26,7 @@ class AddressFactory extends Factory
             'address_line_2' => fake()->optional()->buildingNumber(),
             'postal_code' => fake()->optional()->postcode(),
             'state' => fake()->optional()->city(),
-            'country_id' => Country::factory(),
+            'country_id' => fn (): int => Country::query()->inRandomOrder()->value('id') ?? Country::factory()->create()->id,
             'is_primary' => false,
         ];
     }

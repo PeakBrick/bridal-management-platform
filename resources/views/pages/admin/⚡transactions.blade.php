@@ -213,10 +213,10 @@ new #[Title('Transactions')] class extends Component {
 
     <x-admin.card :padding="false">
         <div class="flex flex-col gap-3 p-5 xl:flex-row xl:items-center">
-            <x-admin.segmented wire:model.live="type" :options="['' => __('All')] + \App\Enums\TransactionType::options()" />
+            <x-admin.segmented wire:model.live="type" :options="['' => __('All')] + TransactionType::options()" />
 
             <div class="grid flex-1 gap-3 sm:grid-cols-3 xl:ml-auto xl:max-w-2xl">
-                <x-admin.select wire:model.live="method" :options="\App\Enums\PaymentMethod::options()" :placeholder="__('All methods')" :aria-label="__('Filter by payment method')" />
+                <x-admin.select wire:model.live="method" :options="PaymentMethod::options()" :placeholder="__('All methods')" :aria-label="__('Filter by payment method')" />
                 <x-admin.input type="date" wire:model.live="from" :aria-label="__('From date')" />
                 <x-admin.input type="date" wire:model.live="to" :aria-label="__('To date')" />
             </div>
@@ -242,7 +242,7 @@ new #[Title('Transactions')] class extends Component {
                     </x-slot:head>
 
                     @foreach ($this->transactions as $transaction)
-                        @php($isIncome = $transaction->type === \App\Enums\TransactionType::Income)
+                        @php($isIncome = $transaction->type === TransactionType::Income)
                         <x-admin.table.row wire:key="transaction-{{ $transaction->id }}">
                             <x-admin.table.cell class="text-stone-800">{{ $transaction->transaction_date->format('j M Y') }}</x-admin.table.cell>
                             <x-admin.table.cell>
@@ -280,11 +280,11 @@ new #[Title('Transactions')] class extends Component {
     <x-admin.modal name="transaction-form" :title="$editingTransactionId ? __('Edit transaction') : __('Record transaction')">
         <form wire:submit="save" id="transaction-form" class="grid gap-4 sm:grid-cols-2">
             <x-admin.field :label="__('Type')" name="transactionType" required class="sm:col-span-2">
-                <x-admin.segmented wire:model="transactionType" name="transaction-type" :options="\App\Enums\TransactionType::options()" class="w-full *:flex-1 *:text-center" />
+                <x-admin.segmented wire:model="transactionType" name="transaction-type" :options="TransactionType::options()" class="w-full *:flex-1 *:text-center" />
             </x-admin.field>
 
             <x-admin.field :label="__('Amount')" for="transaction-amount" name="amount" required>
-                <x-admin.input id="transaction-amount" type="number" step="0.01" min="0" wire:model="amount" :prefix="config('app.currency')" />
+                <x-admin.input id="transaction-amount" type="number" step="100" min="0" wire:model="amount" :prefix="config('app.currency')" />
             </x-admin.field>
 
             <x-admin.field :label="__('Date')" for="transaction-date" name="transactionDate" required>
@@ -292,11 +292,11 @@ new #[Title('Transactions')] class extends Component {
             </x-admin.field>
 
             <x-admin.field :label="__('Payment method')" for="transaction-method" name="paymentMethod" required>
-                <x-admin.select id="transaction-method" wire:model="paymentMethod" :options="\App\Enums\PaymentMethod::options()" />
+                <x-admin.select id="transaction-method" wire:model="paymentMethod" :options="PaymentMethod::options()" />
             </x-admin.field>
 
             <x-admin.field :label="__('Status')" for="transaction-status" name="status" required>
-                <x-admin.select id="transaction-status" wire:model="status" :options="\App\Enums\TransactionStatus::options()" />
+                <x-admin.select id="transaction-status" wire:model="status" :options="TransactionStatus::options()" />
             </x-admin.field>
 
             <x-admin.field :label="__('Notes')" for="transaction-notes" name="notes" class="sm:col-span-2">

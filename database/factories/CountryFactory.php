@@ -11,6 +11,9 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 class CountryFactory extends Factory
 {
     /**
+     * Real countries are seeded by the countries migration, so generated
+     * names are fictional to avoid clashing with the unique name column.
+     *
      * Define the model's default state.
      *
      * @return array<string, mixed>
@@ -18,7 +21,8 @@ class CountryFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->unique()->country(),
+            'name' => fake()->unique()->city().' Republic',
+            'dial_code' => '+'.fake()->numberBetween(1, 999),
         ];
     }
 }

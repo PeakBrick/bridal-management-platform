@@ -3,9 +3,11 @@
 use App\Enums\OrderStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TransactionType;
+use App\Models\Country;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Phone;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\RentalDetail;
@@ -63,6 +65,8 @@ test('every admin page renders for a signed in user', function (string $routeNam
     'admin.dashboard',
     'admin.orders',
     'admin.products',
+    'admin.product-categories',
+    'admin.gallery',
     'admin.customers',
     'admin.tasks',
     'admin.transactions',
@@ -193,22 +197,126 @@ describe('products', function () {
     });
 });
 
+describe('product categories', function () {
+    test('a product category can be created', function () {
+        $this->actingAs($this->user);
+
+        Livewire::test('pages::admin.product-categories')
+            ->call('create')
+            ->set('name', '  Wedding gowns ')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertDispatched('close-modal')
+            ->assertSee('Wedding gowns');
+
+        expect(ProductCategory::query()->sole()->name)->toBe('Wedding gowns');
+    });
+
+    test('product category names must be present and unique', function () {
+        ProductCategory::factory()->create(['name' => 'Veils']);
+
+        $this->actingAs($this->user);
+
+        Livewire::test('pages::admin.product-categories')
+            ->call('save')
+            ->assertHasErrors(['name' => 'required'])
+            ->set('name', 'Veils')
+            ->call('save')
+            ->assertHasErrors(['name' => 'unique']);
+
+        expect(ProductCategory::query()->count())->toBe(1);
+    });
+
+    test('a product category can be renamed without tripping the unique rule', function () {
+        $category = ProductCategory::factory()->create(['name' => 'Suits']);
+
+        $this->actingAs($this->user);
+
+        Livewire::test('pages::admin.product-categories')
+            ->call('edit', $category->id)
+            ->assertSet('name', 'Suits')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->call('edit', $category->id)
+            ->set('name', 'Groom suits')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect($category->fresh()->name)->toBe('Groom suits')
+            ->and(ProductCategory::query()->count())->toBe(1);
+    });
+
+    test('a product category with products cannot be deleted', function () {
+        $product = Product::factory()->create();
+        $emptyCategory = ProductCategory::factory()->create();
+
+        $this->actingAs($this->user);
+
+        Livewire::test('pages::admin.product-categories')
+            ->call('delete', $product->product_category_id)
+            ->assertDispatched('toast', variant: 'danger')
+            ->call('delete', $emptyCategory->id)
+            ->assertDispatched('toast', variant: 'success');
+
+        $this->assertModelExists($product->category);
+        $this->assertModelMissing($emptyCategory);
+    });
+});
+
 describe('customers', function () {
     test('a customer is created with a primary email and phone', function () {
         $this->actingAs($this->user);
 
+        $uganda = Country::query()->where('name', 'Uganda')->sole();
+
         Livewire::test('pages::admin.customers')
             ->call('create')
+            ->assertSet('phoneCountryId', (string) $uganda->id)
             ->set('name', 'Amara Okafor')
             ->set('email', 'amara@example.com')
-            ->set('phone', '+256 700 000000')
+            ->set('phone', '700 000000')
             ->call('save')
-            ->assertHasNoErrors();
+            ->assertHasNoErrors()
+            ->assertSee('+256 700 000000');
 
         $customer = Customer::query()->where('name', 'Amara Okafor')->sole();
 
         expect($customer->emails()->sole())->email_address->toBe('amara@example.com')->is_primary->toBeTrue()
-            ->and($customer->phones()->sole())->phone->toBe('+256 700 000000');
+            ->and($customer->phones()->sole())->phone->toBe('700 000000')->country_id->toBe($uganda->id);
+    });
+
+    test('a customer phone country can be changed', function () {
+        $kenya = Country::query()->where('name', 'Kenya')->sole();
+        $customer = Customer::factory()->create();
+        $phone = Phone::factory()->for($customer, 'phoneable')->primary()->create(['phone' => '712 345678']);
+
+        $this->actingAs($this->user);
+
+        Livewire::test('pages::admin.customers')
+            ->call('edit', $customer->id)
+            ->assertSet('phoneCountryId', (string) $phone->country_id)
+            ->set('phoneCountryId', (string) $kenya->id)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect($phone->fresh()->country_id)->toBe($kenya->id);
+    });
+
+    test('a phone number needs a valid country code', function () {
+        $this->actingAs($this->user);
+
+        Livewire::test('pages::admin.customers')
+            ->call('create')
+            ->set('name', 'No Code')
+            ->set('phone', '700 000000')
+            ->set('phoneCountryId', '')
+            ->call('save')
+            ->assertHasErrors(['phoneCountryId' => 'required_with'])
+            ->set('phoneCountryId', '999999')
+            ->call('save')
+            ->assertHasErrors(['phoneCountryId' => 'exists']);
+
+        expect(Customer::query()->count())->toBe(0);
     });
 
     test('clearing a customer email removes it', function () {

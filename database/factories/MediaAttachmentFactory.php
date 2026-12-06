@@ -21,7 +21,7 @@ class MediaAttachmentFactory extends Factory
     {
         return [
             'media_id' => Media::factory(),
-            'attachable_type' => Product::class,
+            'attachable_type' => Product::MORPH_ALIAS,
             'attachable_id' => Product::factory(),
             'collection' => 'default',
             'sort_order' => 0,

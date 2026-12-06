@@ -74,7 +74,7 @@ new #[Title('Products')] class extends Component {
     public function products(): LengthAwarePaginator
     {
         return Product::query()
-            ->with('category')
+            ->with(['category', 'coverImage.media'])
             ->when($this->search !== '', fn ($query) => $query->where('name', 'like', "%{$this->search}%"))
             ->when($this->category !== '', fn ($query) => $query->where('product_category_id', $this->category))
             ->when(ProductLocation::tryFrom($this->location), fn ($query, ProductLocation $location) => $query->where('current_location', $location))
@@ -107,7 +107,6 @@ new #[Title('Products')] class extends Component {
         $this->editingProductId = $product->id;
         $this->name = $product->name;
         $this->productCategoryId = (string) $product->product_category_id;
-        $this->cleaningAmount = (string) $product->cleaning_amount;
         $this->suggestedRentAmount = (string) $product->suggested_rent_amount;
         $this->status = $product->status->value;
         $this->currentLocation = $product->current_location->value;
@@ -134,7 +133,6 @@ new #[Title('Products')] class extends Component {
         Product::query()->updateOrCreate(['id' => $this->editingProductId], [
             'name' => $validated['name'],
             'product_category_id' => $validated['productCategoryId'],
-            'cleaning_amount' => $validated['cleaningAmount'],
             'suggested_rent_amount' => $validated['suggestedRentAmount'] === '' ? null : $validated['suggestedRentAmount'],
             'status' => $validated['status'],
             'current_location' => $validated['currentLocation'],
@@ -183,7 +181,7 @@ new #[Title('Products')] class extends Component {
         <div class="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-[1fr_12rem_12rem]">
             <x-admin.input icon="search" type="search" wire:model.live.debounce.300ms="search" :placeholder="__('Search products…')" :aria-label="__('Search products')" class="sm:col-span-2 lg:col-span-1" />
             <x-admin.select wire:model.live="category" :options="$this->categories" :placeholder="__('All categories')" :aria-label="__('Filter by category')" />
-            <x-admin.select wire:model.live="location" :options="\App\Enums\ProductLocation::options()" :placeholder="__('All locations')" :aria-label="__('Filter by location')" />
+            <x-admin.select wire:model.live="location" :options="ProductLocation::options()" :placeholder="__('All locations')" :aria-label="__('Filter by location')" />
         </div>
 
         <div wire:loading.class="opacity-60" wire:target="search, category, location, sort, gotoPage, nextPage, previousPage" class="transition-opacity">
@@ -206,11 +204,17 @@ new #[Title('Products')] class extends Component {
                         <x-admin.table.row wire:key="product-{{ $product->id }}">
                             <x-admin.table.cell>
                                 <div class="flex items-center gap-3">
-                                    <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-linear-to-br from-brand-50 to-brand-100 text-brand-600 ring-1 ring-brand-200/60">
-                                        <x-admin.icon name="shirt" class="size-[1.125rem]" />
-                                    </span>
+                                    <a href="{{ route('admin.products.show', $product) }}" wire:navigate class="shrink-0" tabindex="-1" aria-hidden="true">
+                                        @if ($product->coverImage)
+                                            <img src="{{ $product->coverImage->media->url() }}" alt="" loading="lazy" class="size-12 rounded-xl object-cover ring-1 ring-stone-200/60" />
+                                        @else
+                                            <span class="grid size-12 place-items-center rounded-xl bg-linear-to-br from-brand-50 to-brand-100 text-brand-600 ring-1 ring-brand-200/60">
+                                                <x-admin.icon name="shirt" class="size-5" />
+                                            </span>
+                                        @endif
+                                    </a>
                                     <div class="min-w-0">
-                                        <p class="truncate font-medium text-stone-900">{{ $product->name }}</p>
+                                        <a href="{{ route('admin.products.show', $product) }}" wire:navigate class="block truncate font-medium text-stone-900 hover:text-brand-600 hover:underline">{{ $product->name }}</a>
                                         <p class="text-xs text-stone-500">{{ $product->category->name }}</p>
                                     </div>
                                 </div>
@@ -221,6 +225,7 @@ new #[Title('Products')] class extends Component {
                             <x-admin.table.cell align="right" class="font-semibold text-stone-900 tabular-nums">{{ $product->suggested_rent_amount !== null ? Number::currency($product->suggested_rent_amount) : '—' }}</x-admin.table.cell>
                             <x-admin.table.cell align="right">
                                 <div class="flex justify-end gap-1">
+                                    <x-admin.button variant="ghost" size="sm" square icon="chevron-right" :href="route('admin.products.show', $product)" wire:navigate :aria-label="__('View :name', ['name' => $product->name])" />
                                     <x-admin.button variant="ghost" size="sm" square icon="pencil" wire:click="edit({{ $product->id }})" :aria-label="__('Edit :name', ['name' => $product->name])" />
                                     <x-admin.button variant="ghost-danger" size="sm" square icon="trash" wire:click="delete({{ $product->id }})" wire:confirm="{{ __('Delete :name?', ['name' => $product->name]) }}" :aria-label="__('Delete :name', ['name' => $product->name])" />
                                 </div>
@@ -245,19 +250,7 @@ new #[Title('Products')] class extends Component {
             </x-admin.field>
 
             <x-admin.field :label="__('Rent price')" for="product-rent" name="suggestedRentAmount" :hint="__('Suggested price per rental.')">
-                <x-admin.input id="product-rent" type="number" step="0.01" min="0" wire:model="suggestedRentAmount" :prefix="config('app.currency')" />
-            </x-admin.field>
-
-            <x-admin.field :label="__('Cleaning cost')" for="product-cleaning" name="cleaningAmount" required>
-                <x-admin.input id="product-cleaning" type="number" step="0.01" min="0" wire:model="cleaningAmount" :prefix="config('app.currency')" />
-            </x-admin.field>
-
-            <x-admin.field :label="__('Status')" for="product-status" name="status" required>
-                <x-admin.select id="product-status" wire:model="status" :options="\App\Enums\ProductStatus::options()" />
-            </x-admin.field>
-
-            <x-admin.field :label="__('Location')" for="product-location" name="currentLocation" required>
-                <x-admin.select id="product-location" wire:model="currentLocation" :options="\App\Enums\ProductLocation::options()" />
+                <x-admin.input id="product-rent" type="number" step="100" min="0" wire:model="suggestedRentAmount" :prefix="config('app.currency')" />
             </x-admin.field>
         </form>
 

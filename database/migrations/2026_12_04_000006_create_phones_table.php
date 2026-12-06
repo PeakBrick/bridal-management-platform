@@ -14,6 +14,7 @@ return new class extends Migration
         Schema::create('phones', function (Blueprint $table) {
             $table->id();
             $table->morphs('phoneable');
+            $table->foreignId('country_id')->constrained();
             $table->string('phone', 30);
             $table->boolean('is_primary')->default(false);
             $table->timestamps();

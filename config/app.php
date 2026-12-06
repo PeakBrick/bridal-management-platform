@@ -91,6 +91,18 @@ return [
 
     'currency' => env('APP_CURRENCY', 'USD'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Default Country
+    |--------------------------------------------------------------------------
+    |
+    | The country pre-selected for new phone numbers in the admin panel.
+    | Must match a name in the countries table.
+    |
+    */
+
+    'default_country' => env('APP_DEFAULT_COUNTRY', 'Uganda'),
+
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
 
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),

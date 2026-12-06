@@ -5,7 +5,7 @@ namespace App\Enums\Concerns;
 use Illuminate\Support\Str;
 
 /**
- * Human readable labels for backed enums, for use in tables, badges and select inputs.
+ * Human-readable labels for backed enums, for use in tables, badges and select inputs.
  */
 trait HasLabel
 {

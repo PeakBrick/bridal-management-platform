@@ -23,7 +23,6 @@ class ProductFactory extends Factory
         return [
             'product_category_id' => ProductCategory::factory(),
             'name' => fake()->words(3, true),
-            'cleaning_amount' => fake()->randomFloat(2, 10, 100),
             'suggested_rent_amount' => fake()->randomFloat(2, 50, 1000),
             'status' => ProductStatus::Active,
             'current_location' => ProductLocation::InStore,

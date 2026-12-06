@@ -8,6 +8,7 @@ use App\Enums\OrderStatus;
 use App\Enums\ProductLocation;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
+use App\Models\Country;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -53,10 +54,12 @@ class DemoDataSeeder extends Seeder
             ]));
         }
 
+        $defaultCountryId = Country::query()->where('name', config('app.default_country'))->value('id');
+
         foreach (range(1, 30) as $ignored) {
             $customer = fake()->boolean(85) ? Customer::factory()->create() : Customer::factory()->serviceProvider()->create();
             $customer->emails()->create(['email_address' => fake()->unique()->safeEmail(), 'is_primary' => true]);
-            $customer->phones()->create(['phone' => fake()->phoneNumber(), 'is_primary' => true]);
+            $customer->phones()->create(['country_id' => $defaultCountryId, 'phone' => fake()->numerify('7## ######'), 'is_primary' => true]);
 
             if ($customer->type === CustomerType::Individual) {
                 $customer->update(['about' => fake()->optional()->randomElement(['Wedding in June, prefers lace.', 'Needs alterations at the waist.', 'Referred by a planner.'])]);

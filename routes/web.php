@@ -24,6 +24,9 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function (): v
     Route::livewire('/', 'pages::admin.dashboard')->name('dashboard');
     Route::livewire('/orders', 'pages::admin.orders')->name('orders');
     Route::livewire('/products', 'pages::admin.products')->name('products');
+    Route::livewire('/products/{product}', 'pages::admin.product')->name('products.show');
+    Route::livewire('/product-categories', 'pages::admin.product-categories')->name('product-categories');
+    Route::livewire('/gallery', 'pages::admin.gallery')->name('gallery');
     Route::livewire('/customers', 'pages::admin.customers')->name('customers');
     Route::livewire('/tasks', 'pages::admin.tasks')->name('tasks');
     Route::livewire('/transactions', 'pages::admin.transactions')->name('transactions');

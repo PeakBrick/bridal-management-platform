@@ -217,7 +217,7 @@ new #[Title('Tasks')] class extends Component {
     <div class="-mx-4 overflow-x-auto px-4 pb-2 scrollbar-thin sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         <div class="grid min-w-max auto-cols-[19rem] grid-flow-col gap-4 xl:min-w-0 xl:auto-cols-fr">
             @foreach ($this->columns as $statusValue => $tasks)
-                @php($columnStatus = \App\Enums\TaskStatus::from($statusValue))
+                @php($columnStatus = TaskStatus::from($statusValue))
                 <section wire:key="column-{{ $statusValue }}" class="flex flex-col rounded-2xl bg-stone-100/70 p-2 ring-1 ring-stone-200/50">
                     <header class="flex items-center justify-between px-2 pt-1 pb-3">
                         <h2 class="flex items-center gap-2 text-sm font-semibold text-stone-800">
@@ -254,7 +254,7 @@ new #[Title('Tasks')] class extends Component {
                                 <div class="mt-3 flex items-center justify-between gap-2">
                                     <div class="flex items-center gap-2 text-xs text-stone-500">
                                         @if ($task->due_date)
-                                            @php($isOverdue = $task->due_date->isPast() && ! $task->due_date->isToday() && $columnStatus !== \App\Enums\TaskStatus::Done)
+                                            @php($isOverdue = $task->due_date->isPast() && ! $task->due_date->isToday() && $columnStatus !== TaskStatus::Done)
                                             <span @class(['inline-flex items-center gap-1', 'font-medium text-rose-600' => $isOverdue])>
                                                 <x-admin.icon name="calendar" class="size-3.5" />
                                                 {{ $task->due_date->format('j M') }}
@@ -293,11 +293,11 @@ new #[Title('Tasks')] class extends Component {
             </x-admin.field>
 
             <x-admin.field :label="__('Status')" for="task-status" name="status" required>
-                <x-admin.select id="task-status" wire:model="status" :options="\App\Enums\TaskStatus::options()" />
+                <x-admin.select id="task-status" wire:model="status" :options="TaskStatus::options()" />
             </x-admin.field>
 
             <x-admin.field :label="__('Priority')" name="priority" required>
-                <x-admin.segmented wire:model="priority" name="task-priority" :options="\App\Enums\TaskPriority::options()" class="w-full justify-between" />
+                <x-admin.segmented wire:model="priority" name="task-priority" :options="TaskPriority::options()" class="w-full justify-between" />
             </x-admin.field>
         </form>
 

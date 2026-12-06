@@ -24,6 +24,8 @@ class Customer extends Model
     /** @use HasFactory<CustomerFactory> */
     use HasFactory;
 
+    const string MORPH_ALIAS = 'customer';
+
     /**
      * @var array<string, mixed>
      */

@@ -17,6 +17,7 @@ return new class extends Migration
             $table->string('disk', 50);
             $table->string('path');
             $table->string('original_name');
+            $table->string('description')->nullable();
             $table->string('mime_type', 150);
             $table->unsignedBigInteger('size');
             $table->foreignId('created_by')->constrained('users');
