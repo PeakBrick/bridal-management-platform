@@ -219,7 +219,7 @@ test('media descriptions are limited in length', function () {
 
     Livewire::test('pages::admin.gallery')
         ->call('preview', $media->id)
-        ->set('description', str_repeat('a', Media::MAX_DESCRIPTION_LENGTH + 1))
+        ->set('description', str_repeat('a', 1001))
         ->call('saveDescription')
         ->assertHasErrors(['description' => 'max']);
 

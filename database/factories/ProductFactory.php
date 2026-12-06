@@ -24,6 +24,7 @@ class ProductFactory extends Factory
             'product_category_id' => ProductCategory::factory(),
             'name' => fake()->words(3, true),
             'suggested_rent_amount' => fake()->randomFloat(2, 50, 1000),
+            'quantity' => fake()->numberBetween(1, 5),
             'status' => ProductStatus::Active,
             'current_location' => ProductLocation::InStore,
             'rent_count' => 0,

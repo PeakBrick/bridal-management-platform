@@ -2,6 +2,7 @@
 
 use App\Enums\MediaType;
 use App\Models\Media;
+use App\Services\MediaUploader;
 use App\View\Components\Admin\MediaOwners;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,6 +19,8 @@ use Livewire\WithPagination;
 new #[Title('Gallery')] class extends Component {
     use WithFileUploads;
     use WithPagination;
+
+    public const int MAX_DESCRIPTION_LENGTH = 1000;
 
     #[Url(except: '')]
     public string $search = '';
@@ -107,11 +110,13 @@ new #[Title('Gallery')] class extends Component {
      */
     public function updatedUploads(): void
     {
-        $this->validate(Media::uploadRules('uploads', allowDocuments: true), Media::uploadMessages('uploads', allowDocuments: true));
+        $mediaUploader = app(MediaUploader::class);
 
-        DB::transaction(function (): void {
+        $this->validate($mediaUploader->rules('uploads', allowDocuments: true), $mediaUploader->messages('uploads', allowDocuments: true));
+
+        DB::transaction(function () use ($mediaUploader): void {
             foreach ($this->uploads as $upload) {
-                Media::storeUpload($upload, 'media/library', auth()->id());
+                $mediaUploader->store($upload, 'media/library', auth()->id());
             }
         });
 
@@ -139,7 +144,7 @@ new #[Title('Gallery')] class extends Component {
     public function saveDescription(): void
     {
         $validated = $this->validate([
-            'description' => ['nullable', 'string', 'max:'.Media::MAX_DESCRIPTION_LENGTH],
+            'description' => ['nullable', 'string', 'max:'.self::MAX_DESCRIPTION_LENGTH],
         ]);
 
         $media = Media::query()->findOrFail($this->previewingMediaId);
@@ -225,9 +230,9 @@ new #[Title('Gallery')] class extends Component {
                     <li wire:key="media-{{ $mediaItem->id }}" class="group flex flex-col overflow-hidden rounded-xl bg-white shadow-xs ring-1 ring-stone-200/60 transition hover:shadow-md">
                         <button type="button" wire:click="preview({{ $mediaItem->id }})" class="relative block aspect-square w-full overflow-hidden bg-stone-100" aria-label="{{ __('Preview :name', ['name' => $mediaItem->original_name]) }}">
                             @if ($mediaItem->type === MediaType::Image)
-                                <img src="{{ $mediaItem->url() }}" alt="{{ $mediaItem->description ?? $mediaItem->original_name }}" loading="lazy" class="size-full object-cover transition group-hover:scale-[1.03]" />
+                                <img src="{{ $mediaItem->url }}" alt="{{ $mediaItem->description ?? $mediaItem->original_name }}" loading="lazy" class="size-full object-cover transition group-hover:scale-[1.03]" />
                             @elseif ($mediaItem->type === MediaType::Video)
-                                <video src="{{ $mediaItem->url() }}#t=0.1" preload="metadata" muted playsinline class="size-full bg-stone-900 object-cover"></video>
+                                <video src="{{ $mediaItem->url }}#t=0.1" preload="metadata" muted playsinline class="size-full bg-stone-900 object-cover"></video>
                                 <span class="absolute inset-0 grid place-items-center">
                                     <span class="grid size-10 place-items-center rounded-full bg-white/90 text-stone-900 shadow-sm">
                                         <x-admin.icon name="play" class="ml-0.5 size-4" />
@@ -275,11 +280,11 @@ new #[Title('Gallery')] class extends Component {
             <div class="flex flex-col gap-5">
                 <div class="overflow-hidden rounded-xl bg-stone-100">
                     @if ($previewMedia->type === MediaType::Image)
-                        <img src="{{ $previewMedia->url() }}" alt="{{ $previewMedia->description ?? $previewMedia->original_name }}" class="mx-auto max-h-[60vh] w-auto object-contain" />
+                        <img src="{{ $previewMedia->url }}" alt="{{ $previewMedia->description ?? $previewMedia->original_name }}" class="mx-auto max-h-[60vh] w-auto object-contain" />
                     @elseif ($previewMedia->type === MediaType::Video)
-                        <video wire:key="preview-video-{{ $previewMedia->id }}" x-init="$watch('open', (isOpen) => isOpen || $el.pause())" src="{{ $previewMedia->url() }}" controls playsinline class="mx-auto max-h-[60vh] w-full bg-stone-900"></video>
+                        <video wire:key="preview-video-{{ $previewMedia->id }}" x-init="$watch('open', (isOpen) => isOpen || $el.pause())" src="{{ $previewMedia->url }}" controls playsinline class="mx-auto max-h-[60vh] w-full bg-stone-900"></video>
                     @elseif ($previewMedia->mime_type === 'application/pdf')
-                        <iframe wire:key="preview-pdf-{{ $previewMedia->id }}" src="{{ $previewMedia->url() }}" title="{{ $previewMedia->original_name }}" class="h-[60vh] w-full bg-white"></iframe>
+                        <iframe wire:key="preview-pdf-{{ $previewMedia->id }}" src="{{ $previewMedia->url }}" title="{{ $previewMedia->original_name }}" class="h-[60vh] w-full bg-white"></iframe>
                     @else
                         <div class="flex h-48 flex-col items-center justify-center gap-3 text-stone-400">
                             <x-admin.icon name="file-text" class="size-12" />
@@ -290,7 +295,7 @@ new #[Title('Gallery')] class extends Component {
 
                 <form wire:submit="saveDescription" class="flex flex-col gap-2">
                     <x-admin.field :label="__('Description')" for="media-description" name="description" :hint="__('What it shows or what it is for, e.g. \'Back view, cathedral train\'. Also used when searching.')">
-                        <x-admin.textarea id="media-description" wire:model="description" rows="2" maxlength="{{ \App\Models\Media::MAX_DESCRIPTION_LENGTH }}" :placeholder="__('Add a description…')" />
+                        <x-admin.textarea id="media-description" wire:model="description" rows="2" maxlength="{{ $this::MAX_DESCRIPTION_LENGTH }}" :placeholder="__('Add a description…')" />
                     </x-admin.field>
                     <div class="flex items-center justify-end gap-3">
                         <span wire:dirty wire:target="description" class="text-xs text-amber-600">{{ __('Unsaved changes') }}</span>
@@ -322,9 +327,9 @@ new #[Title('Gallery')] class extends Component {
             @if ($previewMedia = $this->previewMedia)
                 <x-admin.button variant="ghost-danger" icon="trash" class="mr-auto" wire:click="delete({{ $previewMedia->id }})" wire:confirm="{{ $previewMedia->attachments->isNotEmpty() ? __('Delete :name? It will also be removed from everywhere it is used.', ['name' => $previewMedia->original_name]) : __('Delete :name?', ['name' => $previewMedia->original_name]) }}">{{ __('Delete') }}</x-admin.button>
                 @if ($previewMedia->type === MediaType::Document)
-                    <x-admin.button variant="secondary" icon="arrow-up-right" :href="$previewMedia->url()" target="_blank" rel="noopener">{{ __('Open') }}</x-admin.button>
+                    <x-admin.button variant="secondary" icon="arrow-up-right" :href="$previewMedia->url" target="_blank" rel="noopener">{{ __('Open') }}</x-admin.button>
                 @endif
-                <x-admin.button variant="secondary" icon="download" :href="$previewMedia->url()" download="{{ $previewMedia->original_name }}">{{ __('Download') }}</x-admin.button>
+                <x-admin.button variant="secondary" icon="download" :href="$previewMedia->url" download="{{ $previewMedia->original_name }}">{{ __('Download') }}</x-admin.button>
             @endif
         </x-slot:footer>
     </x-admin.drawer>

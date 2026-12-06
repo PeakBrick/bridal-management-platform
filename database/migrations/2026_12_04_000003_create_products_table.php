@@ -16,6 +16,7 @@ return new class extends Migration
             $table->foreignId('product_category_id')->constrained();
             $table->string('name');
             $table->decimal('suggested_rent_amount', 12, 2)->nullable();
+            $table->unsignedInteger('quantity')->default(1);
             $table->string('status')->default('active')->index();
             $table->string('current_location')->index();
             $table->unsignedInteger('rent_count')->default(0);

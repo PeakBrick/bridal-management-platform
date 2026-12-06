@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
  * @property int $product_category_id
  * @property string $name
  * @property string|null $suggested_rent_amount
+ * @property int $quantity
  * @property ProductStatus $status
  * @property ProductLocation $current_location
  * @property int $rent_count
@@ -30,6 +31,7 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
     'product_category_id',
     'name',
     'suggested_rent_amount',
+    'quantity',
     'status',
     'current_location',
     'rent_count',
@@ -47,6 +49,7 @@ class Product extends Model
     protected $attributes = [
         'status' => ProductStatus::Active,
         'current_location' => ProductLocation::InStore,
+        'quantity' => 1,
         'rent_count' => 0,
     ];
 
@@ -57,6 +60,7 @@ class Product extends Model
     {
         return [
             'suggested_rent_amount' => 'decimal:2',
+            'quantity' => 'integer',
             'status' => ProductStatus::class,
             'current_location' => ProductLocation::class,
             'rent_count' => 'integer',

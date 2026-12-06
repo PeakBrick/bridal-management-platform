@@ -1,4 +1,4 @@
-@php use App\Models\Media; @endphp
+@inject('mediaUploader', \App\Services\MediaUploader::class)
 {{--
     Drag-and-drop / click-to-browse uploader for images and videos (and documents with `documents`),
     with progress and validation errors.
@@ -26,7 +26,7 @@
     <input
         type="file"
         multiple
-        accept="{{ implode(',', Media::uploadableMimeTypes($documents)) }}"
+        accept="{{ implode(',', $mediaUploader->acceptedMimeTypes($documents)) }}"
         {{ $attributes->whereStartsWith('wire:model') }}
         class="sr-only"
         id="{{ $id }}"
@@ -53,7 +53,7 @@
             <span
                 class="text-sm font-medium text-stone-800">{{ $documents ? __('Drop photos, videos or documents here, or click to browse') : __('Drop photos or videos here, or click to browse') }}</span>
             <span
-                class="text-xs text-stone-500">{{ Media::uploadLimitsDescription($documents) }}</span>
+                class="text-xs text-stone-500">{{ $mediaUploader->limitsDescription($documents) }}</span>
         </span>
     </label>
 

@@ -156,3 +156,13 @@ test('media attaches to any model', function () {
         ->and($attachment->media->attachments)->toHaveCount(1)
         ->and($attachment->updated_at)->toBeNull();
 });
+
+test('a product defaults to a quantity of one', function () {
+    $product = Product::query()->create([
+        'product_category_id' => ProductCategory::factory()->create()->id,
+        'name' => 'Champagne veil',
+    ]);
+
+    expect($product->quantity)->toBe(1)
+        ->and($product->fresh()->quantity)->toBe(1);
+});

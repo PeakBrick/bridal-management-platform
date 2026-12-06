@@ -5,6 +5,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use App\Models\Media;
 use App\Models\MediaAttachment;
 use App\Models\Product;
+use App\Services\MediaUploader;
 use App\View\Components\Admin\MediaOwners;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -68,13 +69,15 @@ new class extends Component {
      */
     public function updatedUploads(): void
     {
-        $this->validate(Media::uploadRules('uploads'), Media::uploadMessages('uploads'));
+        $mediaUploader = app(MediaUploader::class);
+
+        $this->validate($mediaUploader->rules('uploads'), $mediaUploader->messages('uploads'));
 
         $nextSortOrder = (int) $this->product->mediaAttachments()->max('sort_order') + 1;
 
-        DB::transaction(function () use ($nextSortOrder): void {
+        DB::transaction(function () use ($mediaUploader, $nextSortOrder): void {
             foreach (array_values($this->uploads) as $offset => $upload) {
-                $media = Media::storeUpload($upload, "media/products/{$this->product->id}", auth()->id());
+                $media = $mediaUploader->store($upload, "media/products/{$this->product->id}", auth()->id());
 
                 $this->product->mediaAttachments()->create([
                     'media_id' => $media->id,
@@ -278,10 +281,10 @@ new class extends Component {
                                 class="group relative cursor-grab overflow-hidden rounded-xl bg-stone-100 ring-1 ring-stone-200/60 transition hover:ring-brand-200 active:cursor-grabbing"
                             >
                                 @if ($attachment->media->type === MediaType::Video)
-                                    <video wire:sort:ignore src="{{ $attachment->media->url() }}" controls preload="metadata" playsinline class="aspect-square w-full bg-stone-900 object-cover"></video>
+                                    <video wire:sort:ignore src="{{ $attachment->media->url }}" controls preload="metadata" playsinline class="aspect-square w-full bg-stone-900 object-cover"></video>
                                 @else
                                     <button type="button" wire:click="viewMedia({{ $attachment->id }})" draggable="false" class="block w-full cursor-zoom-in" aria-label="{{ __('View details for :name', ['name' => $attachment->media->original_name]) }}">
-                                        <img src="{{ $attachment->media->url() }}" alt="{{ $attachment->media->description ?? $attachment->media->original_name }}" loading="lazy" draggable="false" class="aspect-square w-full object-cover transition group-hover:scale-[1.02]" />
+                                        <img src="{{ $attachment->media->url }}" alt="{{ $attachment->media->description ?? $attachment->media->original_name }}" loading="lazy" draggable="false" class="aspect-square w-full object-cover transition group-hover:scale-[1.02]" />
                                     </button>
                                 @endif
 
@@ -304,7 +307,7 @@ new class extends Component {
                                             @unless ($loop->first)
                                                 <x-admin.dropdown.item icon="sparkles" wire:click="makeCover({{ $attachment->id }})">{{ __('Make cover') }}</x-admin.dropdown.item>
                                             @endunless
-                                            <x-admin.dropdown.item icon="download" :href="$attachment->media->url()" download="{{ $attachment->media->original_name }}">{{ __('Download') }}</x-admin.dropdown.item>
+                                            <x-admin.dropdown.item icon="download" :href="$attachment->media->url" download="{{ $attachment->media->original_name }}">{{ __('Download') }}</x-admin.dropdown.item>
                                             <x-admin.dropdown.separator />
                                             <x-admin.dropdown.item icon="x" variant="danger" wire:click="detachMedia({{ $attachment->id }})" wire:confirm="{{ __('Remove :name from this product? It will stay in the gallery.', ['name' => $attachment->media->original_name]) }}">{{ __('Remove from product') }}</x-admin.dropdown.item>
                                         </x-admin.dropdown>
@@ -335,6 +338,10 @@ new class extends Component {
                 <div class="flex items-center justify-between gap-4 py-3">
                     <dt class="text-stone-500">{{ __('Location') }}</dt>
                     <dd><x-admin.badge :variant="$product->current_location->color()" dot>{{ $product->current_location->label() }}</x-admin.badge></dd>
+                </div>
+                <div class="flex items-center justify-between gap-4 py-3">
+                    <dt class="text-stone-500">{{ __('Quantity') }}</dt>
+                    <dd class="font-medium text-stone-900 tabular-nums">{{ Number::format($product->quantity) }}</dd>
                 </div>
                 <div class="flex items-center justify-between gap-4 py-3">
                     <dt class="text-stone-500">{{ __('Rent price') }}</dt>
@@ -374,10 +381,10 @@ new class extends Component {
                                     <input type="checkbox" value="{{ $libraryItem->id }}" wire:model="selectedMediaIds" class="peer sr-only" aria-label="{{ __('Select :name', ['name' => $libraryItem->original_name]) }}" />
 
                                     @if ($libraryItem->type === MediaType::Video)
-                                        <video src="{{ $libraryItem->url() }}#t=0.1" preload="metadata" muted playsinline class="pointer-events-none aspect-square w-full bg-stone-900 object-cover"></video>
+                                        <video src="{{ $libraryItem->url }}#t=0.1" preload="metadata" muted playsinline class="pointer-events-none aspect-square w-full bg-stone-900 object-cover"></video>
                                         <span class="absolute bottom-7 left-1.5"><x-admin.badge variant="neutral">{{ __('Video') }}</x-admin.badge></span>
                                     @else
-                                        <img src="{{ $libraryItem->url() }}" alt="" loading="lazy" class="aspect-square w-full object-cover" />
+                                        <img src="{{ $libraryItem->url }}" alt="" loading="lazy" class="aspect-square w-full object-cover" />
                                     @endif
 
                                     <span class="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-md bg-white/90 text-transparent ring-1 ring-stone-300 transition peer-checked:bg-brand-500 peer-checked:text-white peer-checked:ring-brand-500 peer-focus-visible:outline-2 peer-focus-visible:outline-brand-500">
@@ -421,9 +428,9 @@ new class extends Component {
 
                 <div class="overflow-hidden rounded-xl bg-stone-100">
                     @if ($viewingMedia->type === MediaType::Video)
-                        <video wire:key="details-video-{{ $viewingMedia->id }}" x-init="$watch('open', (isOpen) => isOpen || $el.pause())" src="{{ $viewingMedia->url() }}" controls playsinline class="mx-auto max-h-[55vh] w-full bg-stone-900"></video>
+                        <video wire:key="details-video-{{ $viewingMedia->id }}" x-init="$watch('open', (isOpen) => isOpen || $el.pause())" src="{{ $viewingMedia->url }}" controls playsinline class="mx-auto max-h-[55vh] w-full bg-stone-900"></video>
                     @else
-                        <img src="{{ $viewingMedia->url() }}" alt="{{ $viewingMedia->description ?? $viewingMedia->original_name }}" class="mx-auto max-h-[55vh] w-auto object-contain" />
+                        <img src="{{ $viewingMedia->url }}" alt="{{ $viewingMedia->description ?? $viewingMedia->original_name }}" class="mx-auto max-h-[55vh] w-auto object-contain" />
                     @endif
                 </div>
 
@@ -461,7 +468,7 @@ new class extends Component {
 
         <x-slot:footer>
             @if ($viewingMedia = $this->viewingAttachment?->media)
-                <x-admin.button variant="secondary" icon="download" :href="$viewingMedia->url()" download="{{ $viewingMedia->original_name }}">{{ __('Download') }}</x-admin.button>
+                <x-admin.button variant="secondary" icon="download" :href="$viewingMedia->url" download="{{ $viewingMedia->original_name }}">{{ __('Download') }}</x-admin.button>
             @endif
             <x-admin.button x-on:click="open = false">{{ __('Close') }}</x-admin.button>
         </x-slot:footer>

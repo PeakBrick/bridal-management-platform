@@ -19,7 +19,7 @@ new #[Title('Products')] class extends Component {
     /**
      * @var list<string>
      */
-    public const array SORTABLE = ['name', 'suggested_rent_amount', 'rent_count', 'created_at'];
+    public const array SORTABLE = ['name', 'quantity', 'suggested_rent_amount', 'rent_count', 'created_at'];
 
     #[Url(except: '')]
     public string $search = '';
@@ -45,6 +45,8 @@ new #[Title('Products')] class extends Component {
     public string $cleaningAmount = '0';
 
     public string $suggestedRentAmount = '';
+
+    public string $quantity = '1';
 
     public string $status = 'active';
 
@@ -108,6 +110,7 @@ new #[Title('Products')] class extends Component {
         $this->name = $product->name;
         $this->productCategoryId = (string) $product->product_category_id;
         $this->suggestedRentAmount = (string) $product->suggested_rent_amount;
+        $this->quantity = (string) $product->quantity;
         $this->status = $product->status->value;
         $this->currentLocation = $product->current_location->value;
 
@@ -121,6 +124,7 @@ new #[Title('Products')] class extends Component {
             'productCategoryId' => ['required', Rule::exists('product_categories', 'id')],
             'cleaningAmount' => ['required', 'numeric', 'min:0', 'max:9999999999'],
             'suggestedRentAmount' => ['nullable', 'numeric', 'min:0', 'max:9999999999'],
+            'quantity' => ['required', 'integer', 'min:0', 'max:100000'],
             'status' => ['required', Rule::enum(ProductStatus::class)],
             'currentLocation' => ['required', Rule::enum(ProductLocation::class)],
         ], attributes: [
@@ -134,6 +138,7 @@ new #[Title('Products')] class extends Component {
             'name' => $validated['name'],
             'product_category_id' => $validated['productCategoryId'],
             'suggested_rent_amount' => $validated['suggestedRentAmount'] === '' ? null : $validated['suggestedRentAmount'],
+            'quantity' => (int) $validated['quantity'],
             'status' => $validated['status'],
             'current_location' => $validated['currentLocation'],
         ]);
@@ -162,7 +167,7 @@ new #[Title('Products')] class extends Component {
 
     private function resetForm(): void
     {
-        $this->reset('editingProductId', 'name', 'productCategoryId', 'cleaningAmount', 'suggestedRentAmount', 'status', 'currentLocation');
+        $this->reset('editingProductId', 'name', 'productCategoryId', 'cleaningAmount', 'suggestedRentAmount', 'quantity', 'status', 'currentLocation');
         $this->resetValidation();
     }
 };
@@ -195,6 +200,7 @@ new #[Title('Products')] class extends Component {
                         <x-admin.table.heading sortable :direction="$sortBy === 'name' ? $sortDirection : null" wire:click="sort('name')">{{ __('Product') }}</x-admin.table.heading>
                         <x-admin.table.heading>{{ __('Location') }}</x-admin.table.heading>
                         <x-admin.table.heading>{{ __('Status') }}</x-admin.table.heading>
+                        <x-admin.table.heading sortable align="right" :direction="$sortBy === 'quantity' ? $sortDirection : null" wire:click="sort('quantity')">{{ __('Quantity') }}</x-admin.table.heading>
                         <x-admin.table.heading sortable align="right" :direction="$sortBy === 'rent_count' ? $sortDirection : null" wire:click="sort('rent_count')">{{ __('Rentals') }}</x-admin.table.heading>
                         <x-admin.table.heading sortable align="right" :direction="$sortBy === 'suggested_rent_amount' ? $sortDirection : null" wire:click="sort('suggested_rent_amount')">{{ __('Rent price') }}</x-admin.table.heading>
                         <x-admin.table.heading><span class="sr-only">{{ __('Actions') }}</span></x-admin.table.heading>
@@ -206,7 +212,7 @@ new #[Title('Products')] class extends Component {
                                 <div class="flex items-center gap-3">
                                     <a href="{{ route('admin.products.show', $product) }}" wire:navigate class="shrink-0" tabindex="-1" aria-hidden="true">
                                         @if ($product->coverImage)
-                                            <img src="{{ $product->coverImage->media->url() }}" alt="" loading="lazy" class="size-12 rounded-xl object-cover ring-1 ring-stone-200/60" />
+                                            <img src="{{ $product->coverImage->media->url }}" alt="" loading="lazy" class="size-12 rounded-xl object-cover ring-1 ring-stone-200/60" />
                                         @else
                                             <span class="grid size-12 place-items-center rounded-xl bg-linear-to-br from-brand-50 to-brand-100 text-brand-600 ring-1 ring-brand-200/60">
                                                 <x-admin.icon name="shirt" class="size-5" />
@@ -221,6 +227,7 @@ new #[Title('Products')] class extends Component {
                             </x-admin.table.cell>
                             <x-admin.table.cell><x-admin.badge :variant="$product->current_location->color()" dot>{{ $product->current_location->label() }}</x-admin.badge></x-admin.table.cell>
                             <x-admin.table.cell><x-admin.badge :variant="$product->status->color()">{{ $product->status->label() }}</x-admin.badge></x-admin.table.cell>
+                            <x-admin.table.cell align="right" class="tabular-nums">{{ Number::format($product->quantity) }}</x-admin.table.cell>
                             <x-admin.table.cell align="right" class="tabular-nums">{{ Number::format($product->rent_count) }}</x-admin.table.cell>
                             <x-admin.table.cell align="right" class="font-semibold text-stone-900 tabular-nums">{{ $product->suggested_rent_amount !== null ? Number::currency($product->suggested_rent_amount) : '—' }}</x-admin.table.cell>
                             <x-admin.table.cell align="right">
@@ -251,6 +258,10 @@ new #[Title('Products')] class extends Component {
 
             <x-admin.field :label="__('Rent price')" for="product-rent" name="suggestedRentAmount" :hint="__('Suggested price per rental.')">
                 <x-admin.input id="product-rent" type="number" step="100" min="0" wire:model="suggestedRentAmount" :prefix="config('app.currency')" />
+            </x-admin.field>
+
+            <x-admin.field :label="__('Quantity')" for="product-quantity" name="quantity" required :hint="__('How many of this piece you have.')">
+                <x-admin.input id="product-quantity" type="number" step="1" min="0" wire:model="quantity" />
             </x-admin.field>
         </form>
 

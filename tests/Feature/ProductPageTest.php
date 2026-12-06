@@ -13,7 +13,7 @@ beforeEach(function () {
     Storage::fake('public');
 
     $this->user = User::factory()->create();
-    $this->product = Product::factory()->create(['name' => 'Ivory lace gown']);
+    $this->product = Product::factory()->create(['name' => 'Ivory lace gown', 'quantity' => 3]);
 });
 
 test('guests cannot view a product', function () {
@@ -25,7 +25,8 @@ test('a product page shows its details', function () {
         ->get(route('admin.products.show', $this->product))
         ->assertOk()
         ->assertSee('Ivory lace gown')
-        ->assertSee($this->product->category->name);
+        ->assertSee($this->product->category->name)
+        ->assertSeeInOrder(['Quantity', '3']);
 });
 
 test('an unknown product returns not found', function () {
@@ -257,7 +258,7 @@ test('the products list shows each product cover image', function () {
     $this->actingAs($this->user);
 
     Livewire::test('pages::admin.products')
-        ->assertSeeHtml('src="'.$cover->media->url().'"')
+        ->assertSeeHtml('src="'.$cover->media->url.'"')
         ->assertSee('Bare product');
 });
 

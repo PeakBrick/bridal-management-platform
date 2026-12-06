@@ -146,6 +146,7 @@ describe('products', function () {
             ->set('productCategoryId', (string) $category->id)
             ->set('cleaningAmount', '25')
             ->set('suggestedRentAmount', '300')
+            ->set('quantity', '3')
             ->call('save')
             ->assertHasNoErrors()
             ->assertDispatched('close-modal');
@@ -154,6 +155,7 @@ describe('products', function () {
             'name' => 'Ivory lace gown',
             'product_category_id' => $category->id,
             'suggested_rent_amount' => 300,
+            'quantity' => 3,
         ]);
     });
 
@@ -164,23 +166,27 @@ describe('products', function () {
             ->call('create')
             ->set('cleaningAmount', '-5')
             ->set('status', 'missing')
+            ->set('quantity', '-1')
             ->call('save')
-            ->assertHasErrors(['name' => 'required', 'productCategoryId' => 'required', 'cleaningAmount' => 'min', 'status']);
+            ->assertHasErrors(['name' => 'required', 'productCategoryId' => 'required', 'cleaningAmount' => 'min', 'status', 'quantity' => 'min']);
     });
 
     test('a product can be updated', function () {
-        $product = Product::factory()->create(['name' => 'Old name']);
+        $product = Product::factory()->create(['name' => 'Old name', 'quantity' => 2]);
 
         $this->actingAs($this->user);
 
         Livewire::test('pages::admin.products')
             ->call('edit', $product->id)
             ->assertSet('name', 'Old name')
+            ->assertSet('quantity', '2')
             ->set('name', 'New name')
+            ->set('quantity', '4')
             ->call('save')
             ->assertHasNoErrors();
 
         expect($product->fresh()->name)->toBe('New name')
+            ->and($product->fresh()->quantity)->toBe(4)
             ->and(Product::query()->count())->toBe(1);
     });
 
