@@ -5,12 +5,12 @@ use App\Enums\TaskStatus;
 use App\Enums\TransactionType;
 use App\Models\Country;
 use App\Models\Customer;
+use App\Models\HireDetail;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Phone;
 use App\Models\Product;
 use App\Models\ProductCategory;
-use App\Models\RentalDetail;
 use App\Models\Task;
 use App\Models\Transaction;
 use App\Models\User;
@@ -77,7 +77,7 @@ test('every admin page renders for a signed in user', function (string $routeNam
 test('the dashboard summarises orders, rentals and income', function () {
     $order = Order::factory()->for($this->user)->create();
     OrderItem::factory()->for($order)->create();
-    RentalDetail::factory()->for($order)->create(['rental_start_date' => today()->subDay(), 'rental_end_date' => today()->subDay()]);
+    HireDetail::factory()->for($order)->create(['hire_start_date' => today()->subDay(), 'hire_end_date' => today()->subDay()]);
     Product::factory()->rentedOut()->create();
     Transaction::factory()->income()->create(['transaction_date' => today(), 'amount' => 1200]);
     Transaction::factory()->expense()->create(['transaction_date' => today(), 'amount' => 200]);

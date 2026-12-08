@@ -11,20 +11,24 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
  * @property int $id
  * @property int $user_id
+ * @property int|null $customer_id
  * @property OrderStatus $status
  * @property string $total_amount
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['user_id', 'status', 'total_amount'])]
+#[Fillable(['user_id', 'customer_id', 'status', 'total_amount'])]
 class Order extends Model
 {
     /** @use HasFactory<OrderFactory> */
     use HasFactory;
+
+    const string MORPH_ALIAS = 'order';
 
     /**
      * @var array<string, mixed>
@@ -55,6 +59,16 @@ class Order extends Model
     }
 
     /**
+     * The customer the order is for.
+     *
+     * @return BelongsTo<Customer, $this>
+     */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    /**
      * @return HasMany<OrderItem, $this>
      */
     public function items(): HasMany
@@ -63,11 +77,21 @@ class Order extends Model
     }
 
     /**
-     * @return HasOne<RentalDetail, $this>
+     * @return HasOne<HireDetail, $this>
      */
-    public function rentalDetail(): HasOne
+    public function hireDetail(): HasOne
     {
-        return $this->hasOne(RentalDetail::class);
+        return $this->hasOne(HireDetail::class);
+    }
+
+    /**
+     * Payments taken towards the order total. Security deposits belong to the hire details.
+     *
+     * @return MorphMany<Transaction, $this>
+     */
+    public function transactions(): MorphMany
+    {
+        return $this->morphMany(Transaction::class, 'transactionable');
     }
 
     /**

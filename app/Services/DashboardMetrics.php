@@ -9,9 +9,9 @@ use App\Enums\TaskStatus;
 use App\Enums\TransactionStatus;
 use App\Enums\TransactionType;
 use App\Models\Customer;
+use App\Models\HireDetail;
 use App\Models\Order;
 use App\Models\Product;
-use App\Models\RentalDetail;
 use App\Models\Task;
 use App\Models\Transaction;
 use Carbon\CarbonInterface;
@@ -26,7 +26,7 @@ class DashboardMetrics
     /**
      * Headline numbers, comparing this month with last month.
      *
-     * @return array{revenue: float, revenueTrend: float|null, orders: int, ordersTrend: float|null, activeRentals: int, overdueRentals: int, customers: int, newCustomers: int}
+     * @return array{revenue: float, revenueTrend: float|null, orders: int, ordersTrend: float|null, activeHires: int, overdueHires: int, customers: int, newCustomers: int}
      */
     public function stats(): array
     {
@@ -39,15 +39,15 @@ class DashboardMetrics
         $ordersThisMonth = Order::query()->where('created_at', '>=', $thisMonth)->count();
         $ordersLastMonth = Order::query()->whereBetween('created_at', [$lastMonth, $lastMonth->endOfMonth()])->count();
 
-        $openRentals = RentalDetail::query()->whereNull('actual_return_date');
+        $openHires = HireDetail::query()->whereNull('actual_return_date');
 
         return [
             'revenue' => $revenueThisMonth,
             'revenueTrend' => $this->percentChange($revenueThisMonth, $revenueLastMonth),
             'orders' => $ordersThisMonth,
             'ordersTrend' => $this->percentChange($ordersThisMonth, $ordersLastMonth),
-            'activeRentals' => (clone $openRentals)->whereDate('rental_start_date', '<=', today())->count(),
-            'overdueRentals' => (clone $openRentals)->whereDate('rental_end_date', '<', today())->count(),
+            'activeHires' => (clone $openHires)->whereDate('hire_start_date', '<=', today())->count(),
+            'overdueHires' => (clone $openHires)->whereDate('hire_end_date', '<', today())->count(),
             'customers' => Customer::query()->count(),
             'newCustomers' => Customer::query()->where('created_at', '>=', $thisMonth)->count(),
         ];
@@ -147,15 +147,15 @@ class DashboardMetrics
     }
 
     /**
-     * Rentals still out, soonest (or most overdue) return first.
+     * Hires still out, soonest (or most overdue) return first.
      *
-     * @return Collection<int, RentalDetail>
+     * @return Collection<int, HireDetail>
      */
     public function upcomingReturns(int $limit = 5): Collection
     {
-        return RentalDetail::query()
+        return HireDetail::query()
             ->whereNull('actual_return_date')
-            ->orderBy('rental_end_date')
+            ->orderBy('hire_end_date')
             ->limit($limit)
             ->get();
     }

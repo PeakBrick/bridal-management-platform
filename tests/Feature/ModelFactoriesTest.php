@@ -9,6 +9,7 @@ use App\Models\Address;
 use App\Models\Country;
 use App\Models\Customer;
 use App\Models\Email;
+use App\Models\HireDetail;
 use App\Models\HistoryLog;
 use App\Models\MeasurementField;
 use App\Models\MeasurementSet;
@@ -22,7 +23,6 @@ use App\Models\OrderItem;
 use App\Models\Phone;
 use App\Models\Product;
 use App\Models\ProductCategory;
-use App\Models\RentalDetail;
 use App\Models\Task;
 use App\Models\Transaction;
 use App\Models\User;
@@ -52,7 +52,7 @@ test('every model factory persists a record', function (string $modelClass) {
     Phone::class,
     Product::class,
     ProductCategory::class,
-    RentalDetail::class,
+    HireDetail::class,
     Task::class,
     Transaction::class,
     User::class,
@@ -89,14 +89,14 @@ test('customers own polymorphic emails, phones and addresses', function () {
         ->and($customer->addresses->first()->country)->toBeInstanceOf(Country::class);
 });
 
-test('orders link items, rental details and tasks', function () {
+test('orders link items, hire details and tasks', function () {
     $order = Order::factory()->create();
-    OrderItem::factory()->rental()->for($order)->create();
-    RentalDetail::factory()->for($order)->create();
+    OrderItem::factory()->hire()->for($order)->create();
+    HireDetail::factory()->for($order)->create();
     Task::factory()->for($order)->create();
 
     expect($order->items)->toHaveCount(1)
-        ->and($order->rentalDetail)->toBeInstanceOf(RentalDetail::class)
+        ->and($order->hireDetail)->toBeInstanceOf(HireDetail::class)
         ->and($order->tasks)->toHaveCount(1)
         ->and($order->user->orders->first()->is($order))->toBeTrue();
 });

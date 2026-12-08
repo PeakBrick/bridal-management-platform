@@ -14,6 +14,7 @@ return new class extends Migration
         Schema::create('transactions', function (Blueprint $table) {
             $table->id();
             $table->string('type')->index();
+            $table->nullableMorphs('transactionable');
             $table->foreignId('user_id')->constrained();
             $table->string('payment_method');
             $table->string('status')->default('completed');

@@ -2,7 +2,7 @@
 
 use App\Enums\ProductLocation;
 use App\Models\Order;
-use App\Models\RentalDetail;
+use App\Models\HireDetail;
 use App\Models\Task;
 use App\Services\DashboardMetrics;
 use Illuminate\Database\Eloquent\Collection;
@@ -29,7 +29,7 @@ new #[Title('Dashboard')] class extends Component {
     }
 
     /**
-     * @return array{revenue: float, revenueTrend: float|null, orders: int, ordersTrend: float|null, activeRentals: int, overdueRentals: int, customers: int, newCustomers: int}
+     * @return array{revenue: float, revenueTrend: float|null, orders: int, ordersTrend: float|null, activeHires: int, overdueHires: int, customers: int, newCustomers: int}
      */
     #[Computed]
     public function stats(): array
@@ -80,7 +80,7 @@ new #[Title('Dashboard')] class extends Component {
     }
 
     /**
-     * @return Collection<int, RentalDetail>
+     * @return Collection<int, HireDetail>
      */
     #[Computed]
     public function upcomingReturns(): Collection
@@ -109,9 +109,9 @@ new #[Title('Dashboard')] class extends Component {
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <x-admin.stat-card highlight :label="__('Revenue this month')" :value="Number::currency($this->stats['revenue'], precision: 0)" icon="wallet" :trend="$this->stats['revenueTrend']" />
         <x-admin.stat-card :label="__('Orders this month')" :value="Number::format($this->stats['orders'])" icon="shopping-bag" :trend="$this->stats['ordersTrend']" />
-        <x-admin.stat-card :label="__('Active rentals')" :value="Number::format($this->stats['activeRentals'])" icon="rotate-ccw">
-            @if ($this->stats['overdueRentals'] > 0)
-                <x-admin.badge variant="danger" dot class="absolute right-5 bottom-5">{{ __(':count overdue', ['count' => $this->stats['overdueRentals']]) }}</x-admin.badge>
+        <x-admin.stat-card :label="__('Active Hires')" :value="Number::format($this->stats['activeHires'])" icon="rotate-ccw">
+            @if ($this->stats['overdueHires'] > 0)
+                <x-admin.badge variant="danger" dot class="absolute right-5 bottom-5">{{ __(':count overdue', ['count' => $this->stats['overdueHires']]) }}</x-admin.badge>
             @endif
         </x-admin.stat-card>
         <x-admin.stat-card :label="__('Customers')" :value="Number::format($this->stats['customers'])" icon="users">
@@ -196,23 +196,23 @@ new #[Title('Dashboard')] class extends Component {
 
         <x-admin.card :title="__('Due back soon')" class="lg:col-span-2 xl:col-span-1" :padding="false">
             <ul class="divide-y divide-stone-100">
-                @forelse ($this->upcomingReturns as $rental)
-                    @php($isOverdue = $rental->rental_end_date->isPast() && ! $rental->rental_end_date->isToday())
-                    <li wire:key="return-{{ $rental->id }}" class="flex items-center gap-3 px-5 py-3">
+                @forelse ($this->upcomingReturns as $hire)
+                    @php($isOverdue = $hire->hire_end_date->isPast() && ! $hire->hire_end_date->isToday())
+                    <li wire:key="return-{{ $hire->id }}" class="flex items-center gap-3 px-5 py-3">
                         <span @class(['grid size-9 shrink-0 place-items-center rounded-xl', 'bg-rose-50 text-rose-600' => $isOverdue, 'bg-brand-50 text-brand-600' => ! $isOverdue])>
                             <x-admin.icon name="calendar" class="size-4" />
                         </span>
                         <div class="min-w-0 flex-1">
-                            <p class="text-sm font-medium text-stone-900">{{ __('Order #:id', ['id' => $rental->order_id]) }}</p>
-                            <p class="text-xs text-stone-500">{{ __('Deposit') }} {{ Number::currency($rental->security_deposit_amount, precision: 0) }}</p>
+                            <p class="text-sm font-medium text-stone-900">{{ __('Order #:id', ['id' => $hire->order_id]) }}</p>
+                            <p class="text-xs text-stone-500">{{ __('Deposit') }} {{ Number::currency($hire->security_deposit_amount, precision: 0) }}</p>
                         </div>
                         <div class="text-right">
-                            <p @class(['text-sm font-medium tabular-nums', 'text-rose-600' => $isOverdue, 'text-stone-900' => ! $isOverdue])>{{ $rental->rental_end_date->format('j M') }}</p>
-                            <p class="text-xs text-stone-500">{{ $rental->rental_end_date->diffForHumans() }}</p>
+                            <p @class(['text-sm font-medium tabular-nums', 'text-rose-600' => $isOverdue, 'text-stone-900' => ! $isOverdue])>{{ $hire->hire_end_date->format('j M') }}</p>
+                            <p class="text-xs text-stone-500">{{ $hire->hire_end_date->diffForHumans() }}</p>
                         </div>
                     </li>
                 @empty
-                    <li><x-admin.empty-state icon="rotate-ccw" :title="__('Nothing out right now')" :description="__('Rentals waiting to come back will show up here.')" /></li>
+                    <li><x-admin.empty-state icon="rotate-ccw" :title="__('Nothing out right now')" :description="__('Hires waiting to come back will show up here.')" /></li>
                 @endforelse
             </ul>
         </x-admin.card>

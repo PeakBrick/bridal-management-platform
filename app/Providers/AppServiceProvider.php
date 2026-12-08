@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Models\Customer;
+use App\Models\HireDetail;
+use App\Models\Order;
 use App\Models\Product;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -31,6 +33,8 @@ class AppServiceProvider extends ServiceProvider
 
         Relation::enforceMorphMap([
             Customer::MORPH_ALIAS => Customer::class,
+            HireDetail::MORPH_ALIAS => HireDetail::class,
+            Order::MORPH_ALIAS => Order::class,
             Product::MORPH_ALIAS => Product::class,
         ]);
     }

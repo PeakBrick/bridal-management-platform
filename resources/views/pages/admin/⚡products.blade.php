@@ -202,8 +202,8 @@ new #[Title('Products')] class extends Component {
                         <x-admin.table.heading>{{ __('Location') }}</x-admin.table.heading>
                         <x-admin.table.heading>{{ __('Status') }}</x-admin.table.heading>
                         <x-admin.table.heading sortable align="right" :direction="$sortBy === 'quantity' ? $sortDirection : null" wire:click="sort('quantity')">{{ __('Quantity') }}</x-admin.table.heading>
-                        <x-admin.table.heading sortable align="right" :direction="$sortBy === 'rent_count' ? $sortDirection : null" wire:click="sort('rent_count')">{{ __('Rentals') }}</x-admin.table.heading>
-                        <x-admin.table.heading sortable align="right" :direction="$sortBy === 'suggested_rent_amount' ? $sortDirection : null" wire:click="sort('suggested_rent_amount')">{{ __('Rent price') }}</x-admin.table.heading>
+                        <x-admin.table.heading sortable align="right" :direction="$sortBy === 'rent_count' ? $sortDirection : null" wire:click="sort('rent_count')">{{ __('Hires') }}</x-admin.table.heading>
+                        <x-admin.table.heading sortable align="right" :direction="$sortBy === 'suggested_rent_amount' ? $sortDirection : null" wire:click="sort('suggested_rent_amount')">{{ __('Hire Price') }}</x-admin.table.heading>
                         <x-admin.table.heading><span class="sr-only">{{ __('Actions') }}</span></x-admin.table.heading>
                     </x-slot:head>
 
@@ -251,7 +251,7 @@ new #[Title('Products')] class extends Component {
                 <x-admin.select id="product-category" wire:model="productCategoryId" :options="$this->categories" :placeholder="__('Choose a category')" />
             </x-admin.field>
 
-            <x-admin.field :label="__('Rent price')" for="product-rent" name="suggestedRentAmount" :hint="__('Suggested price per rental.')">
+            <x-admin.field :label="__('Hire Price')" for="product-rent" name="suggestedRentAmount" :hint="__('Suggested price per rental.')">
                 <x-admin.input id="product-rent" type="number" step="100" min="0" wire:model="suggestedRentAmount" :prefix="config('app.currency')" />
             </x-admin.field>
 

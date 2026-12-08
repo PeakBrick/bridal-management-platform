@@ -30,10 +30,10 @@ class OrderItemFactory extends Factory
         ];
     }
 
-    public function rental(): static
+    public function hire(): static
     {
         return $this->state(fn (array $attributes) => [
-            'type' => OrderItemType::Rental,
+            'type' => OrderItemType::Hire,
         ]);
     }
 }

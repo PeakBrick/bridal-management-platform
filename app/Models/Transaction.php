@@ -11,12 +11,15 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * @property int $id
  * @property TransactionType $type
  * @property int $user_id
+ * @property string|null $transactionable_type
+ * @property int|null $transactionable_id
  * @property PaymentMethod $payment_method
  * @property TransactionStatus $status
  * @property string $amount
@@ -31,6 +34,8 @@ class Transaction extends Model
 {
     /** @use HasFactory<TransactionFactory> */
     use HasFactory, SoftDeletes;
+
+    const string MORPH_ALIAS = 'transactionable';
 
     /**
      * @var array<string, mixed>
@@ -59,5 +64,15 @@ class Transaction extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * What the money was taken for, if anything: an order's payment or a hire's security deposit.
+     *
+     * @return MorphTo<Model, $this>
+     */
+    public function transactionable(): MorphTo
+    {
+        return $this->morphTo();
     }
 }

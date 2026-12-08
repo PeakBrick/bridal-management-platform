@@ -1,8 +1,8 @@
 <?php
 
 use App\Enums\ProductLocation;
+use App\Models\HireDetail;
 use App\Models\Product;
-use App\Models\RentalDetail;
 use App\Models\Transaction;
 use App\Services\DashboardMetrics;
 
@@ -24,14 +24,14 @@ test('there is no trend when last month had nothing to compare with', function (
 });
 
 test('rentals still out are counted as active and overdue', function () {
-    RentalDetail::factory()->create(['rental_start_date' => today()->subDays(5), 'rental_end_date' => today()->subDay()]);
-    RentalDetail::factory()->create(['rental_start_date' => today()->subDay(), 'rental_end_date' => today()->addDays(2)]);
-    RentalDetail::factory()->returned()->create();
+    HireDetail::factory()->create(['hire_start_date' => today()->subDays(5), 'hire_end_date' => today()->subDay()]);
+    HireDetail::factory()->create(['hire_start_date' => today()->subDay(), 'hire_end_date' => today()->addDays(2)]);
+    HireDetail::factory()->returned()->create();
 
     $stats = app(DashboardMetrics::class)->stats();
 
-    expect($stats['activeRentals'])->toBe(2)
-        ->and($stats['overdueRentals'])->toBe(1);
+    expect($stats['activeHires'])->toBe(2)
+        ->and($stats['overdueHires'])->toBe(1);
 });
 
 test('cash flow has one point per day in the range', function () {

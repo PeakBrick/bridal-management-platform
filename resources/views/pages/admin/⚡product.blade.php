@@ -309,7 +309,7 @@ new class extends Component {
                     <dd class="font-medium text-stone-900 tabular-nums">{{ Number::format($product->quantity) }}</dd>
                 </div>
                 <div class="flex items-center justify-between gap-4 py-3">
-                    <dt class="text-stone-500">{{ __('Rent price') }}</dt>
+                    <dt class="text-stone-500">{{ __('Hire Price') }}</dt>
                     <dd class="font-semibold text-stone-900 tabular-nums">{{ $product->suggested_rent_amount !== null ? Number::currency($product->suggested_rent_amount) : '—' }}</dd>
                 </div>
                 <div class="flex items-center justify-between gap-4 py-3">

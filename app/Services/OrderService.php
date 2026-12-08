@@ -5,11 +5,18 @@ namespace App\Services;
 use App\Enums\IdType;
 use App\Enums\OrderItemType;
 use App\Enums\OrderStatus;
+use App\Enums\PaymentMethod;
 use App\Enums\ProductStatus;
+use App\Enums\TransactionStatus;
+use App\Enums\TransactionType;
+use App\Models\Customer;
+use App\Models\HireDetail;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -18,16 +25,19 @@ use Illuminate\Support\Facades\DB;
 class OrderService
 {
     /**
-     * Captures a new order with its items, total and, when anything is rented, its rental details.
+     * Captures a new order for the customer with its items, total and, when anything is hired, its hire details.
+     * Any payment taken, and a security deposit received, are recorded as separate income transactions.
      *
-     * @param  list<array{product_id: int, type: OrderItemType, quantity: int, unit_price: string|int|float, is_new: bool}>  $items
-     * @param  array{id_type: IdType, rental_start_date: string, rental_end_date: string, security_deposit_amount: string|int|float}|null  $rental
+     * @param  list<array{product_id: int, type: OrderItemType, quantity: int, unit_price: string|int|float, is_new?: bool}>  $items
+     * @param  array{id_type: IdType, hire_start_date: string, hire_end_date: string, security_deposit_amount: string|int|float}|null  $hire
+     * @param  array{payment_method: PaymentMethod, amount: string|int|float, deposit: string|int|float, reference: string|null}|null  $payment
      */
-    public function create(User $capturedBy, OrderStatus $status, array $items, ?array $rental = null): Order
+    public function create(User $capturedBy, Customer $customer, OrderStatus $status, array $items, ?array $hire = null, ?array $payment = null): Order
     {
-        return DB::transaction(function () use ($capturedBy, $status, $items, $rental): Order {
+        return DB::transaction(function () use ($capturedBy, $customer, $status, $items, $hire, $payment): Order {
             $order = Order::query()->create([
                 'user_id' => $capturedBy->id,
+                'customer_id' => $customer->id,
                 'status' => $status,
                 'total_amount' => $this->totalFor($items),
             ]);
@@ -37,15 +47,83 @@ class OrderService
                 'type' => $item['type'],
                 'quantity' => $item['quantity'],
                 'unit_price' => $item['unit_price'],
-                'is_new' => $item['is_new'],
+                'is_new' => $item['is_new'] ?? false,
             ], $items));
 
-            if ($rental !== null && $this->includesRental($items)) {
-                $order->rentalDetail()->create($rental);
+            if ($hire !== null && $this->includesHire($items)) {
+                $order->hireDetail()->create($hire);
+            }
+
+            if ($payment !== null) {
+                $details = [
+                    'payment_method' => $payment['payment_method'],
+                    'transaction_date' => today()->toDateString(),
+                    'reference' => $payment['reference'],
+                ];
+
+                if ((float) $payment['amount'] > 0) {
+                    $this->addPayment($order, $capturedBy, ['amount' => $payment['amount'], ...$details]);
+                }
+
+                if ((float) $payment['deposit'] > 0 && $order->hireDetail) {
+                    $this->addDeposit($order->hireDetail, $capturedBy, ['amount' => $payment['deposit'], ...$details]);
+                }
             }
 
             return $order;
         });
+    }
+
+    /**
+     * Records a payment towards the order total as a completed income transaction of the order.
+     *
+     * @param  array{payment_method: PaymentMethod|string, amount: string|int|float, transaction_date: string, reference: string|null}  $payment
+     */
+    public function addPayment(Order $order, User $recordedBy, array $payment): Transaction
+    {
+        return $this->recordIncome($order->transactions(), $recordedBy, $payment, __('Payment for order #:id', ['id' => $order->id]));
+    }
+
+    /**
+     * Records a hire's security deposit as a completed income transaction of its hire details.
+     *
+     * @param  array{payment_method: PaymentMethod|string, amount: string|int|float, transaction_date: string, reference: string|null}  $deposit
+     */
+    public function addDeposit(HireDetail $hireDetail, User $recordedBy, array $deposit): Transaction
+    {
+        return $this->recordIncome($hireDetail->transactions(), $recordedBy, $deposit, __('Security deposit for order #:id', ['id' => $hireDetail->order_id]));
+    }
+
+    /**
+     * What has been paid towards the order total so far: its completed income.
+     */
+    public function amountPaid(Order $order): string
+    {
+        return number_format((float) $this->completedIncome($order->transactions())->sum('amount'), 2, '.', '');
+    }
+
+    /**
+     * What is still owed on the order total.
+     */
+    public function balanceDue(Order $order): string
+    {
+        return number_format(max((float) $order->total_amount - (float) $this->amountPaid($order), 0), 2, '.', '');
+    }
+
+    /**
+     * The part of a hire's security deposit not yet received. Zero for orders without a hire.
+     */
+    public function depositOutstanding(Order $order): string
+    {
+        $hireDetail = $order->hireDetail;
+
+        if (! $hireDetail) {
+            return '0.00';
+        }
+
+        $received = (float) $this->completedIncome($hireDetail->transactions())->sum('amount');
+
+        return number_format(max((float) $hireDetail->security_deposit_amount - $received, 0), 2, '.', '');
     }
 
     public function updateStatus(Order $order, OrderStatus $status): Order
@@ -70,10 +148,12 @@ class OrderService
 
     /**
      * Active products whose name matches the search, or whose ID matches it exactly ("12" or "#12"). An exact ID match comes first.
+     * Products whose whole stock is already on the order are left out.
      *
+     * @param  array<int, int>  $quantitiesOnOrder  Quantity already on the order, keyed by product ID.
      * @return Collection<int, Product>
      */
-    public function searchOrderableProducts(string $search, int $limit): Collection
+    public function searchOrderableProducts(string $search, int $limit, array $quantitiesOnOrder = []): Collection
     {
         $term = trim(ltrim(trim($search), '#'));
 
@@ -89,6 +169,13 @@ class OrderService
             ->where(fn ($query) => $query
                 ->where('name', 'like', "%{$term}%")
                 ->when($productId, fn ($query, int $productId) => $query->orWhere('id', $productId)))
+            ->tap(function ($query) use ($quantitiesOnOrder): void {
+                foreach ($quantitiesOnOrder as $onOrderProductId => $quantityOnOrder) {
+                    $query->whereNot(fn ($query) => $query
+                        ->where('id', $onOrderProductId)
+                        ->where('quantity', '<=', $quantityOnOrder));
+                }
+            })
             ->when($productId, fn ($query, int $productId) => $query->orderByRaw('id = ? desc', [$productId]))
             ->orderBy('name')
             ->limit($limit)
@@ -114,12 +201,12 @@ class OrderService
     /**
      * @param  iterable<array{type: OrderItemType|string}>  $items
      */
-    public function includesRental(iterable $items): bool
+    public function includesHire(iterable $items): bool
     {
         foreach ($items as $item) {
             $type = $item['type'] instanceof OrderItemType ? $item['type'] : OrderItemType::tryFrom((string) $item['type']);
 
-            if ($type === OrderItemType::Rental) {
+            if ($type === OrderItemType::Hire) {
                 return true;
             }
         }
@@ -143,5 +230,37 @@ class OrderService
         }
 
         return $countsByStatus;
+    }
+
+    /**
+     * @template TDeclaringModel of Order|HireDetail
+     *
+     * @param  MorphMany<Transaction, TDeclaringModel>  $transactions
+     * @param  array{payment_method: PaymentMethod|string, amount: string|int|float, transaction_date: string, reference: string|null}  $details
+     */
+    private function recordIncome(MorphMany $transactions, User $recordedBy, array $details, string $description): Transaction
+    {
+        return $transactions->create([
+            'type' => TransactionType::Income,
+            'user_id' => $recordedBy->id,
+            'payment_method' => $details['payment_method'],
+            'status' => TransactionStatus::Completed,
+            'amount' => $details['amount'],
+            'notes' => $description.(filled($details['reference']) ? " · {$details['reference']}" : ''),
+            'transaction_date' => $details['transaction_date'],
+        ]);
+    }
+
+    /**
+     * @template TDeclaringModel of Order|HireDetail
+     *
+     * @param  MorphMany<Transaction, TDeclaringModel>  $transactions
+     * @return MorphMany<Transaction, TDeclaringModel>
+     */
+    private function completedIncome(MorphMany $transactions): MorphMany
+    {
+        return $transactions
+            ->where('type', TransactionType::Income)
+            ->where('status', TransactionStatus::Completed);
     }
 }

@@ -10,11 +10,11 @@ use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Models\Country;
 use App\Models\Customer;
+use App\Models\HireDetail;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductCategory;
-use App\Models\RentalDetail;
 use App\Models\Task;
 use App\Models\Transaction;
 use App\Models\User;
@@ -68,7 +68,7 @@ class DemoDataSeeder extends Seeder
 
         foreach (range(1, 40) as $ignored) {
             $createdAt = fake()->dateTimeBetween('-60 days', 'now');
-            $isRental = fake()->boolean(60);
+            $isHire = fake()->boolean(60);
 
             $order = Order::factory()->create([
                 'user_id' => $staff->random()->id,
@@ -81,20 +81,20 @@ class DemoDataSeeder extends Seeder
             $items = OrderItem::factory()->count(fake()->numberBetween(1, 3))->create([
                 'order_id' => $order->id,
                 'product_id' => fn () => $products->random()->id,
-                'type' => $isRental ? OrderItemType::Rental : OrderItemType::Sale,
+                'type' => $isHire ? OrderItemType::Hire : OrderItemType::Sale,
                 'unit_price' => fn () => fake()->randomElement([150, 220, 300, 450, 600, 900]),
             ]);
 
             $order->update(['total_amount' => $items->sum(fn (OrderItem $item): float => (float) $item->unit_price * $item->quantity)]);
 
-            if ($isRental) {
+            if ($isHire) {
                 $start = now()->subDays(fake()->numberBetween(-5, 20));
                 $end = $start->addDays(fake()->numberBetween(3, 10));
 
-                RentalDetail::factory()->create([
+                HireDetail::factory()->create([
                     'order_id' => $order->id,
-                    'rental_start_date' => $start,
-                    'rental_end_date' => $end,
+                    'hire_start_date' => $start,
+                    'hire_end_date' => $end,
                     ...($end->isPast() && fake()->boolean(70) ? [
                         'actual_return_date' => $end,
                         'security_deposit_refunded_amount' => 200,

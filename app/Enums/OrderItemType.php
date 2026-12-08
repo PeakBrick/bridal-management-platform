@@ -9,5 +9,5 @@ enum OrderItemType: string
     use HasLabel;
 
     case Sale = 'sale';
-    case Rental = 'rental';
+    case Hire = 'hire';
 }

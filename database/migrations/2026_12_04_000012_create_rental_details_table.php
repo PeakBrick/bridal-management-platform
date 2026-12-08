@@ -11,12 +11,12 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('rental_details', function (Blueprint $table) {
+        Schema::create('hire_details', function (Blueprint $table) {
             $table->id();
             $table->foreignId('order_id')->unique()->constrained()->cascadeOnDelete();
             $table->string('id_type');
-            $table->date('rental_start_date');
-            $table->date('rental_end_date');
+            $table->date('hire_start_date');
+            $table->date('hire_end_date');
             $table->date('actual_return_date')->nullable();
             $table->decimal('security_deposit_amount', 12, 2)->default(0);
             $table->decimal('security_deposit_refunded_amount', 12, 2)->nullable();
@@ -29,6 +29,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('rental_details');
+        Schema::dropIfExists('hire_details');
     }
 };

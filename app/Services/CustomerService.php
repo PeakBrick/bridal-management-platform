@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\CustomerType;
 use App\Models\Country;
 use App\Models\Customer;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +55,34 @@ class CustomerService
             $customer->addresses()->delete();
             $customer->delete();
         });
+    }
+
+    /**
+     * Customers whose name, email or phone number contains the search, newest first, with their primary contact details.
+     *
+     * @return Collection<int, Customer>
+     */
+    public function search(string $search, int $limit): Collection
+    {
+        $term = trim($search);
+
+        if ($term === '') {
+            return new Collection;
+        }
+
+        return Customer::query()
+            ->with([
+                'emails' => fn ($query) => $query->orderByDesc('is_primary'),
+                'phones' => fn ($query) => $query->with('country')->orderByDesc('is_primary'),
+            ])
+            ->where(fn ($query) => $query
+                ->where('name', 'like', "%{$term}%")
+                ->orWhereRelation('emails', 'email_address', 'like', "%{$term}%")
+                ->orWhereRelation('phones', 'phone', 'like', "%{$term}%"))
+            ->latest()
+            ->latest('id')
+            ->limit($limit)
+            ->get();
     }
 
     /**
