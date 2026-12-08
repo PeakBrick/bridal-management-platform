@@ -76,8 +76,8 @@ class CustomerService
     {
         $contact = $relation->first();
 
-        if (blank($value) && $contact) {
-            $contact->delete();
+        if (blank($value)) {
+            $contact?->delete();
 
             return;
         }

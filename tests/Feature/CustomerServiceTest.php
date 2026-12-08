@@ -10,7 +10,7 @@ beforeEach(function () {
     $this->country = Country::query()->firstOrFail();
     $this->details = [
         'name' => 'Amara Nakato',
-        'type' => CustomerType::Individual->value,
+        'type' => CustomerType::Individual,
         'about' => '',
         'email' => 'amara@example.com',
         'phone' => '772123456',
