@@ -2,13 +2,12 @@
 
 use App\Enums\MediaType;
 use App\Models\Media;
+use App\Services\MediaLibrary;
 use App\Services\MediaUploader;
 use App\View\Components\Admin\MediaOwners;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -86,15 +85,7 @@ new #[Title('Gallery')] class extends Component {
     #[Computed]
     public function summary(): array
     {
-        $rows = Media::query()
-            ->selectRaw('type, count(*) as aggregate_count, sum(size) as aggregate_size')
-            ->groupBy('type')
-            ->get();
-
-        return [
-            'counts' => $rows->mapWithKeys(fn (Media $row): array => [$row->type->value => (int) $row->getAttribute('aggregate_count')])->all(),
-            'totalSize' => (int) $rows->sum(fn (Media $row): int => (int) $row->getAttribute('aggregate_size')),
-        ];
+        return app(MediaLibrary::class)->summary();
     }
 
     #[Computed]
@@ -108,19 +99,11 @@ new #[Title('Gallery')] class extends Component {
     /**
      * Store freshly selected files in the library, unattached, as soon as Livewire has received them.
      */
-    public function updatedUploads(): void
+    public function updatedUploads(MediaUploader $mediaUploader, MediaLibrary $mediaLibrary): void
     {
-        $mediaUploader = app(MediaUploader::class);
-
         $this->validate($mediaUploader->rules('uploads', allowDocuments: true), $mediaUploader->messages('uploads', allowDocuments: true));
 
-        DB::transaction(function () use ($mediaUploader): void {
-            foreach ($this->uploads as $upload) {
-                $mediaUploader->store($upload, 'media/library', auth()->id());
-            }
-        });
-
-        $count = count($this->uploads);
+        $count = $mediaLibrary->addUploads($this->uploads, auth()->id())->count();
 
         $this->reset('uploads', 'type', 'usage', 'search');
         $this->resetPage();
@@ -141,14 +124,13 @@ new #[Title('Gallery')] class extends Component {
         $this->dispatch('open-modal', name: 'media-preview');
     }
 
-    public function saveDescription(): void
+    public function saveDescription(MediaLibrary $mediaLibrary): void
     {
         $validated = $this->validate([
             'description' => ['nullable', 'string', 'max:'.self::MAX_DESCRIPTION_LENGTH],
         ]);
 
-        $media = Media::query()->findOrFail($this->previewingMediaId);
-        $media->update(['description' => trim((string) $validated['description']) ?: null]);
+        $media = $mediaLibrary->describe(Media::query()->findOrFail($this->previewingMediaId), $validated['description']);
 
         $this->description = $media->description ?? '';
         unset($this->media, $this->previewMedia);
@@ -157,18 +139,13 @@ new #[Title('Gallery')] class extends Component {
     }
 
     /**
-     * Delete media everywhere it is used, removing the stored file once the database change commits.
+     * Delete media everywhere it is used, along with its file.
      */
-    public function delete(int $mediaId): void
+    public function delete(int $mediaId, MediaLibrary $mediaLibrary): void
     {
         $media = Media::query()->findOrFail($mediaId);
 
-        DB::transaction(function () use ($media): void {
-            $media->attachments()->delete();
-            $media->delete();
-
-            DB::afterCommit(fn () => Storage::disk($media->disk)->delete($media->path));
-        });
+        $mediaLibrary->delete($media);
 
         if ($this->previewingMediaId === $media->id) {
             $this->previewingMediaId = null;

@@ -2,6 +2,7 @@
 
 use App\Enums\OrderStatus;
 use App\Models\Order;
+use App\Services\OrderService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -85,22 +86,14 @@ new #[Title('Orders')] class extends Component {
     #[Computed]
     public function statusCounts(): array
     {
-        $counts = Order::query()->selectRaw('status, count(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status');
-
-        $statusCounts = ['' => (int) $counts->sum()];
-
-        foreach (OrderStatus::cases() as $status) {
-            $statusCounts[$status->value] = (int) ($counts[$status->value] ?? 0);
-        }
-
-        return $statusCounts;
+        return app(OrderService::class)->countsByStatus();
     }
 
     #[Computed]
     public function viewingOrder(): ?Order
     {
         return $this->viewingOrderId
-            ? Order::query()->with(['user', 'items.product', 'rentalDetail', 'tasks'])->find($this->viewingOrderId)
+            ? Order::query()->with(['user', 'items.product.coverImage.media', 'rentalDetail', 'tasks'])->find($this->viewingOrderId)
             : null;
     }
 
@@ -112,21 +105,20 @@ new #[Title('Orders')] class extends Component {
         $this->dispatch('open-modal', name: 'order-details');
     }
 
-    public function updateStatus(int $orderId, string $status): void
+    public function updateStatus(int $orderId, string $status, OrderService $orderService): void
     {
         validator(['status' => $status], ['status' => ['required', Rule::enum(OrderStatus::class)]])->validate();
 
-        $order = Order::query()->findOrFail($orderId);
-        $order->update(['status' => $status]);
+        $order = $orderService->updateStatus(Order::query()->findOrFail($orderId), OrderStatus::from($status));
 
         unset($this->statusCounts, $this->viewingOrder);
 
         $this->dispatch('toast', message: __('Order #:id marked as :status.', ['id' => $order->id, 'status' => Str::lower($order->status->label())]), variant: 'success');
     }
 
-    public function delete(int $orderId): void
+    public function delete(int $orderId, OrderService $orderService): void
     {
-        Order::query()->findOrFail($orderId)->delete();
+        $orderService->delete(Order::query()->findOrFail($orderId));
 
         unset($this->statusCounts);
 
@@ -141,6 +133,8 @@ new #[Title('Orders')] class extends Component {
         <x-slot:breadcrumbs>
             <x-admin.breadcrumbs :items="[__('Dashboard') => route('admin.dashboard'), __('Orders') => null]" />
         </x-slot:breadcrumbs>
+
+        <x-admin.button icon="plus" :href="route('admin.orders.create')" wire:navigate>{{ __('New order') }}</x-admin.button>
     </x-admin.page-header>
 
     <x-admin.card :padding="false">
@@ -240,9 +234,9 @@ new #[Title('Orders')] class extends Component {
                     <ul class="divide-y divide-stone-100 rounded-xl ring-1 ring-stone-200/70">
                         @forelse ($order->items as $item)
                             <li wire:key="drawer-item-{{ $item->id }}" class="flex items-center gap-3 px-4 py-3">
-                                <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600"><x-admin.icon name="shirt" class="size-4" /></span>
+                                <x-admin.product-thumbnail :product="$item->product" size="sm" />
                                 <div class="min-w-0 flex-1">
-                                    <p class="truncate text-sm font-medium text-stone-900">{{ $item->product->name }}</p>
+                                    <p class="truncate text-sm font-medium text-stone-900">{{ $item->product->name }} <span class="font-normal text-stone-400">#{{ $item->product_id }}</span></p>
                                     <p class="text-xs text-stone-500">{{ $item->type->label() }} · {{ __('Qty') }} {{ $item->quantity }} @if ($item->is_new) · <span class="text-brand-600">{{ __('First wearer') }}</span> @endif</p>
                                 </div>
                                 <p class="text-sm font-semibold text-stone-900 tabular-nums">{{ Number::currency($item->unit_price * $item->quantity) }}</p>

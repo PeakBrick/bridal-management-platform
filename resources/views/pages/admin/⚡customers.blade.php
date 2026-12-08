@@ -3,11 +3,9 @@
 use App\Enums\CustomerType;
 use App\Models\Country;
 use App\Models\Customer;
+use App\Services\CustomerService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
@@ -110,7 +108,7 @@ class extends Component {
         $this->dispatch('open-modal', name: 'customer-form');
     }
 
-    public function save(): void
+    public function save(CustomerService $customerService): void
     {
         $validated = $this->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -121,16 +119,14 @@ class extends Component {
             'about' => ['nullable', 'string', 'max:2000'],
         ], attributes: ['customerType' => __('type'), 'phoneCountryId' => __('country code')]);
 
-        DB::transaction(function () use ($validated): void {
-            $customer = Customer::query()->updateOrCreate(['id' => $this->editingCustomerId], [
-                'name' => $validated['name'],
-                'type' => $validated['customerType'],
-                'about' => $validated['about'] ?: null,
-            ]);
-
-            $this->syncPrimary($customer->emails(), 'email_address', $validated['email']);
-            $this->syncPrimary($customer->phones(), 'phone', $validated['phone'], ['country_id' => $validated['phoneCountryId']]);
-        });
+        $customerService->save($this->editingCustomerId ? Customer::query()->findOrFail($this->editingCustomerId) : null, [
+            'name' => $validated['name'],
+            'type' => $validated['customerType'],
+            'about' => $validated['about'],
+            'email' => $validated['email'],
+            'phone' => $validated['phone'],
+            'phone_country_id' => $validated['phoneCountryId'],
+        ]);
 
         $message = $this->editingCustomerId ? __('Customer updated.') : __('Customer added.');
 
@@ -139,43 +135,11 @@ class extends Component {
         $this->dispatch('toast', message: $message, variant: 'success');
     }
 
-    public function delete(int $customerId): void
+    public function delete(int $customerId, CustomerService $customerService): void
     {
-        DB::transaction(function () use ($customerId): void {
-            $customer = Customer::query()->findOrFail($customerId);
-
-            $customer->emails()->delete();
-            $customer->phones()->delete();
-            $customer->addresses()->delete();
-            $customer->delete();
-        });
+        $customerService->delete(Customer::query()->findOrFail($customerId));
 
         $this->dispatch('toast', message: __('Customer deleted.'), variant: 'success');
-    }
-
-    /**
-     * Create, update or remove the primary contact record of a polymorphic relation.
-     *
-     * @param MorphMany<Model, Customer> $relation
-     * @param array<string, mixed> $extraAttributes
-     */
-    private function syncPrimary(MorphMany $relation, string $column, ?string $value, array $extraAttributes = []): void
-    {
-        $primary = $relation->orderByDesc('is_primary')->first();
-
-        if (blank($value)) {
-            $primary?->delete();
-
-            return;
-        }
-
-        if ($primary) {
-            $primary->update([$column => $value, 'is_primary' => true, ...$extraAttributes]);
-
-            return;
-        }
-
-        $relation->create([$column => $value, 'is_primary' => true, ...$extraAttributes]);
     }
 
     private function resetForm(): void
@@ -187,7 +151,7 @@ class extends Component {
 
     private function defaultPhoneCountryId(): string
     {
-        return (string)Country::query()->where('name', config('app.default_country'))->value('id');
+        return (string) app(CustomerService::class)->defaultPhoneCountry()?->id;
     }
 };
 ?>

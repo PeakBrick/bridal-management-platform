@@ -4,6 +4,7 @@ use App\Enums\ProductLocation;
 use App\Enums\ProductStatus;
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Services\ProductService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
@@ -117,7 +118,7 @@ new #[Title('Products')] class extends Component {
         $this->dispatch('open-modal', name: 'product-form');
     }
 
-    public function save(): void
+    public function save(ProductService $productService): void
     {
         $validated = $this->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -134,11 +135,11 @@ new #[Title('Products')] class extends Component {
             'currentLocation' => __('location'),
         ]);
 
-        Product::query()->updateOrCreate(['id' => $this->editingProductId], [
+        $productService->save($this->editingProductId ? Product::query()->findOrFail($this->editingProductId) : null, [
             'name' => $validated['name'],
             'product_category_id' => $validated['productCategoryId'],
-            'suggested_rent_amount' => $validated['suggestedRentAmount'] === '' ? null : $validated['suggestedRentAmount'],
-            'quantity' => (int) $validated['quantity'],
+            'suggested_rent_amount' => $validated['suggestedRentAmount'],
+            'quantity' => $validated['quantity'],
             'status' => $validated['status'],
             'current_location' => $validated['currentLocation'],
         ]);
@@ -150,17 +151,17 @@ new #[Title('Products')] class extends Component {
         $this->dispatch('toast', message: $message, variant: 'success');
     }
 
-    public function delete(int $productId): void
+    public function delete(int $productId, ProductService $productService): void
     {
-        $product = Product::query()->withCount('orderItems')->findOrFail($productId);
+        $product = Product::query()->findOrFail($productId);
 
-        if ($product->order_items_count > 0) {
+        if (! $productService->canDelete($product)) {
             $this->dispatch('toast', message: __('This product is on existing orders. Archive or retire it instead.'), variant: 'danger');
 
             return;
         }
 
-        $product->delete();
+        $productService->delete($product);
 
         $this->dispatch('toast', message: __('Product deleted.'), variant: 'success');
     }
@@ -211,13 +212,7 @@ new #[Title('Products')] class extends Component {
                             <x-admin.table.cell>
                                 <div class="flex items-center gap-3">
                                     <a href="{{ route('admin.products.show', $product) }}" wire:navigate class="shrink-0" tabindex="-1" aria-hidden="true">
-                                        @if ($product->coverImage)
-                                            <img src="{{ $product->coverImage->media->url }}" alt="" loading="lazy" class="size-12 rounded-xl object-cover ring-1 ring-stone-200/60" />
-                                        @else
-                                            <span class="grid size-12 place-items-center rounded-xl bg-linear-to-br from-brand-50 to-brand-100 text-brand-600 ring-1 ring-brand-200/60">
-                                                <x-admin.icon name="shirt" class="size-5" />
-                                            </span>
-                                        @endif
+                                        <x-admin.product-thumbnail :product="$product" />
                                     </a>
                                     <div class="min-w-0">
                                         <a href="{{ route('admin.products.show', $product) }}" wire:navigate class="block truncate font-medium text-stone-900 hover:text-brand-600 hover:underline">{{ $product->name }}</a>

@@ -5,8 +5,8 @@ use App\Enums\TaskStatus;
 use App\Enums\UserType;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\TaskService;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
@@ -69,33 +69,9 @@ new #[Title('Tasks')] class extends Component {
     /**
      * Handle a card dropped at `$position` within the `$status` column.
      */
-    public function moveTask(int $taskId, int $position, string $status): void
+    public function moveTask(int $taskId, int $position, string $status, TaskService $taskService): void
     {
-        $targetStatus = TaskStatus::from($status);
-
-        DB::transaction(function () use ($taskId, $position, $targetStatus): void {
-            $task = Task::query()->where('is_archived', false)->findOrFail($taskId);
-
-            if ($task->status !== $targetStatus) {
-                $task->status = $targetStatus;
-                $task->completed_at = $targetStatus === TaskStatus::Done ? now() : null;
-            }
-
-            $siblings = Task::query()
-                ->where('is_archived', false)
-                ->where('status', $targetStatus)
-                ->whereKeyNot($task->id)
-                ->orderBy('position')
-                ->orderBy('id')
-                ->get();
-
-            $siblings->splice(max(0, min($position, $siblings->count())), 0, [$task]);
-
-            $siblings->values()->each(function (Task $sibling, int $index): void {
-                $sibling->position = $index;
-                $sibling->save();
-            });
-        });
+        $taskService->move(Task::query()->where('is_archived', false)->findOrFail($taskId), $position, TaskStatus::from($status));
 
         unset($this->columns);
     }
@@ -125,7 +101,7 @@ new #[Title('Tasks')] class extends Component {
         $this->dispatch('open-modal', name: 'task-form');
     }
 
-    public function save(): void
+    public function save(TaskService $taskService): void
     {
         $validated = $this->validate([
             'title' => ['required', 'string', 'max:255'],
@@ -136,31 +112,18 @@ new #[Title('Tasks')] class extends Component {
             'dueDate' => ['nullable', 'date'],
         ], attributes: ['assignedTo' => __('assignee'), 'dueDate' => __('due date')]);
 
-        $attributes = [
-            'title' => $validated['title'],
-            'description' => $validated['description'] ?: null,
-            'status' => $validated['status'],
-            'priority' => $validated['priority'],
-            'assigned_to' => $validated['assignedTo'],
-            'due_date' => $validated['dueDate'] ?: null,
-        ];
-
-        $task = $this->editingTaskId ? Task::query()->findOrFail($this->editingTaskId) : null;
-
-        $attributes['completed_at'] = match (true) {
-            $validated['status'] !== TaskStatus::Done->value => null,
-            $task?->status === TaskStatus::Done => $task->completed_at,
-            default => now(),
-        };
-
-        if ($task) {
-            $task->update($attributes);
-        } else {
-            Task::query()->create($attributes + [
-                'created_by' => auth()->id(),
-                'position' => (int) Task::query()->where('status', $validated['status'])->max('position') + 1,
-            ]);
-        }
+        $taskService->save(
+            $this->editingTaskId ? Task::query()->findOrFail($this->editingTaskId) : null,
+            [
+                'title' => $validated['title'],
+                'description' => $validated['description'],
+                'status' => $validated['status'],
+                'priority' => $validated['priority'],
+                'assigned_to' => $validated['assignedTo'],
+                'due_date' => $validated['dueDate'],
+            ],
+            auth()->user(),
+        );
 
         $message = $this->editingTaskId ? __('Task updated.') : __('Task created.');
 
@@ -170,9 +133,9 @@ new #[Title('Tasks')] class extends Component {
         $this->dispatch('toast', message: $message, variant: 'success');
     }
 
-    public function archive(int $taskId): void
+    public function archive(int $taskId, TaskService $taskService): void
     {
-        Task::query()->findOrFail($taskId)->update(['is_archived' => true]);
+        $taskService->archive(Task::query()->findOrFail($taskId));
 
         unset($this->columns);
         $this->dispatch('close-modal', name: 'task-form');

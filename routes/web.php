@@ -23,6 +23,7 @@ Route::post('/logout', function (Request $request): RedirectResponse {
 Route::middleware('auth')->prefix('admin')->name('admin.')->group(function (): void {
     Route::livewire('/', 'pages::admin.dashboard')->name('dashboard');
     Route::livewire('/orders', 'pages::admin.orders')->name('orders');
+    Route::livewire('/orders/create', 'pages::admin.order-create')->name('orders.create');
     Route::livewire('/products', 'pages::admin.products')->name('products');
     Route::livewire('/products/{product}', 'pages::admin.product')->name('products.show');
     Route::livewire('/product-categories', 'pages::admin.product-categories')->name('product-categories');

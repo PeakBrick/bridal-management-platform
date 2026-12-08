@@ -3,9 +3,9 @@
 use App\Enums\VendorType;
 use App\Models\Vendor;
 use App\Models\VendorCategory;
+use App\Services\VendorService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
@@ -75,10 +75,9 @@ new #[Title('Vendors')] class extends Component {
         return VendorCategory::query()->orderBy('name')->pluck('name', 'id');
     }
 
-    public function toggleActive(int $vendorId): void
+    public function toggleActive(int $vendorId, VendorService $vendorService): void
     {
-        $vendor = Vendor::query()->findOrFail($vendorId);
-        $vendor->update(['is_active' => ! $vendor->is_active]);
+        $vendor = $vendorService->toggleActive(Vendor::query()->findOrFail($vendorId));
 
         $this->dispatch('toast', message: $vendor->is_active ? __(':name activated.', ['name' => $vendor->name]) : __(':name deactivated.', ['name' => $vendor->name]), variant: 'success');
     }
@@ -107,7 +106,7 @@ new #[Title('Vendors')] class extends Component {
         $this->dispatch('open-modal', name: 'vendor-form');
     }
 
-    public function save(): void
+    public function save(VendorService $vendorService): void
     {
         $validated = $this->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -125,18 +124,18 @@ new #[Title('Vendors')] class extends Component {
             'categoryIds.*' => __('category'),
         ]);
 
-        DB::transaction(function () use ($validated): void {
-            $vendor = Vendor::query()->updateOrCreate(['id' => $this->editingVendorId], [
+        $vendorService->save(
+            $this->editingVendorId ? Vendor::query()->findOrFail($this->editingVendorId) : null,
+            [
                 'name' => $validated['name'],
                 'type' => $validated['vendorType'],
-                'tax_number' => $validated['taxNumber'] ?: null,
-                'payment_details' => $validated['paymentDetails'] ?: null,
+                'tax_number' => $validated['taxNumber'],
+                'payment_details' => $validated['paymentDetails'],
                 'is_active' => $validated['isActive'],
-                'notes' => $validated['notes'] ?: null,
-            ]);
-
-            $vendor->categories()->sync($validated['categoryIds']);
-        });
+                'notes' => $validated['notes'],
+            ],
+            $validated['categoryIds'],
+        );
 
         $message = $this->editingVendorId ? __('Vendor updated.') : __('Vendor added.');
 
@@ -145,9 +144,9 @@ new #[Title('Vendors')] class extends Component {
         $this->dispatch('toast', message: $message, variant: 'success');
     }
 
-    public function delete(int $vendorId): void
+    public function delete(int $vendorId, VendorService $vendorService): void
     {
-        Vendor::query()->findOrFail($vendorId)->delete();
+        $vendorService->delete(Vendor::query()->findOrFail($vendorId));
 
         $this->dispatch('toast', message: __('Vendor deleted.'), variant: 'success');
     }

@@ -4,6 +4,7 @@ use App\Enums\PaymentMethod;
 use App\Enums\TransactionStatus;
 use App\Enums\TransactionType;
 use App\Models\Transaction;
+use App\Services\TransactionService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
@@ -71,21 +72,7 @@ new #[Title('Transactions')] class extends Component {
     #[Computed]
     public function summary(): array
     {
-        $totals = $this->filteredQuery()
-            ->where('status', TransactionStatus::Completed)
-            ->selectRaw('type, sum(amount) as total')
-            ->groupBy('type')
-            ->pluck('total', 'type');
-
-        $income = (float) ($totals[TransactionType::Income->value] ?? 0);
-        $expenses = (float) ($totals[TransactionType::Expense->value] ?? 0);
-
-        return [
-            'income' => $income,
-            'expenses' => $expenses,
-            'net' => $income - $expenses,
-            'pending' => $this->filteredQuery()->where('status', TransactionStatus::Pending)->count(),
-        ];
+        return app(TransactionService::class)->summarise($this->filteredQuery());
     }
 
     public function clearFilters(): void
@@ -119,7 +106,7 @@ new #[Title('Transactions')] class extends Component {
         $this->dispatch('open-modal', name: 'transaction-form');
     }
 
-    public function save(): void
+    public function save(TransactionService $transactionService): void
     {
         $validated = $this->validate([
             'transactionType' => ['required', Rule::enum(TransactionType::class)],
@@ -134,20 +121,18 @@ new #[Title('Transactions')] class extends Component {
             'transactionDate' => __('date'),
         ]);
 
-        $attributes = [
-            'type' => $validated['transactionType'],
-            'amount' => $validated['amount'],
-            'payment_method' => $validated['paymentMethod'],
-            'status' => $validated['status'],
-            'transaction_date' => $validated['transactionDate'],
-            'notes' => $validated['notes'] ?: null,
-        ];
-
-        if ($this->editingTransactionId) {
-            Transaction::query()->findOrFail($this->editingTransactionId)->update($attributes);
-        } else {
-            Transaction::query()->create($attributes + ['user_id' => auth()->id()]);
-        }
+        $transactionService->save(
+            $this->editingTransactionId ? Transaction::query()->findOrFail($this->editingTransactionId) : null,
+            [
+                'type' => $validated['transactionType'],
+                'amount' => $validated['amount'],
+                'payment_method' => $validated['paymentMethod'],
+                'status' => $validated['status'],
+                'transaction_date' => $validated['transactionDate'],
+                'notes' => $validated['notes'],
+            ],
+            auth()->user(),
+        );
 
         $message = $this->editingTransactionId ? __('Transaction updated.') : __('Transaction recorded.');
 
@@ -157,9 +142,9 @@ new #[Title('Transactions')] class extends Component {
         $this->dispatch('toast', message: $message, variant: 'success');
     }
 
-    public function delete(int $transactionId): void
+    public function delete(int $transactionId, TransactionService $transactionService): void
     {
-        Transaction::query()->findOrFail($transactionId)->delete();
+        $transactionService->delete(Transaction::query()->findOrFail($transactionId));
 
         unset($this->summary);
         $this->dispatch('toast', message: __('Transaction deleted.'), variant: 'success');

@@ -5,11 +5,11 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use App\Models\Media;
 use App\Models\MediaAttachment;
 use App\Models\Product;
+use App\Services\MediaAttachmentService;
 use App\Services\MediaUploader;
 use App\View\Components\Admin\MediaOwners;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
@@ -61,32 +61,17 @@ new class extends Component {
     #[Computed]
     public function attachments(): Collection
     {
-        return $this->product->mediaAttachments()->with('media')->get();
+        return app(MediaAttachmentService::class)->attachmentsOf($this->product);
     }
 
     /**
      * Store freshly selected files as soon as Livewire has received them.
      */
-    public function updatedUploads(): void
+    public function updatedUploads(MediaUploader $mediaUploader, MediaAttachmentService $mediaAttachments): void
     {
-        $mediaUploader = app(MediaUploader::class);
-
         $this->validate($mediaUploader->rules('uploads'), $mediaUploader->messages('uploads'));
 
-        $nextSortOrder = (int) $this->product->mediaAttachments()->max('sort_order') + 1;
-
-        DB::transaction(function () use ($mediaUploader, $nextSortOrder): void {
-            foreach (array_values($this->uploads) as $offset => $upload) {
-                $media = $mediaUploader->store($upload, "media/products/{$this->product->id}", auth()->id());
-
-                $this->product->mediaAttachments()->create([
-                    'media_id' => $media->id,
-                    'sort_order' => $nextSortOrder + $offset,
-                ]);
-            }
-        });
-
-        $count = count($this->uploads);
+        $count = $mediaAttachments->attachUploads($this->product, $this->uploads, "media/products/{$this->product->id}", auth()->id())->count();
 
         $this->reset('uploads');
         unset($this->attachments);
@@ -110,7 +95,7 @@ new class extends Component {
     public function libraryMedia(): LengthAwarePaginator
     {
         return Media::query()
-            ->whereIn('type', [MediaType::Image, MediaType::Video])
+            ->whereIn('type', MediaAttachmentService::ATTACHABLE_TYPES)
             ->whereDoesntHave('attachments', fn ($query) => $query->whereMorphedTo('attachable', $this->product))
             ->when(MediaType::tryFrom($this->libraryType), fn ($query, MediaType $type) => $query->where('type', $type))
             ->when($this->librarySearch !== '', fn ($query) => $query->where('original_name', 'like', "%{$this->librarySearch}%"))
@@ -132,50 +117,30 @@ new class extends Component {
     /**
      * Attach the ticked gallery media to the end of this product's media.
      */
-    public function attachSelected(): void
+    public function attachSelected(MediaAttachmentService $mediaAttachments): void
     {
         $validated = $this->validate([
             'selectedMediaIds' => ['required', 'array', 'max:50'],
-            'selectedMediaIds.*' => ['integer', Rule::exists('media', 'id')->whereIn('type', [MediaType::Image->value, MediaType::Video->value])],
+            'selectedMediaIds.*' => ['integer', Rule::exists('media', 'id')->whereIn('type', array_column(MediaAttachmentService::ATTACHABLE_TYPES, 'value'))],
         ], [
             'selectedMediaIds.required' => __('Select at least one photo or video.'),
         ]);
 
-        $alreadyAttachedIds = $this->product->mediaAttachments()->pluck('media_id')->all();
-        $mediaIds = collect($validated['selectedMediaIds'])->map(fn (string $id): int => (int) $id)->unique()->diff($alreadyAttachedIds)->values();
-        $nextSortOrder = (int) $this->product->mediaAttachments()->max('sort_order') + 1;
-
-        DB::transaction(function () use ($mediaIds, $nextSortOrder): void {
-            $mediaIds->each(fn (int $mediaId, int $offset) => $this->product->mediaAttachments()->create([
-                'media_id' => $mediaId,
-                'sort_order' => $nextSortOrder + $offset,
-            ]));
-        });
+        $attachedCount = $mediaAttachments->attachExisting($this->product, $validated['selectedMediaIds'])->count();
 
         $this->reset('selectedMediaIds');
         unset($this->attachments, $this->libraryMedia);
 
         $this->dispatch('close-modal', name: 'media-library');
-        $this->dispatch('toast', message: trans_choice('{0} Those items were already attached.|{1} :count item attached.|[2,*] :count items attached.', $mediaIds->count(), ['count' => $mediaIds->count()]), variant: 'success');
+        $this->dispatch('toast', message: trans_choice('{0} Those items were already attached.|{1} :count item attached.|[2,*] :count items attached.', $attachedCount, ['count' => $attachedCount]), variant: 'success');
     }
 
     /**
      * Handle a tile dropped at `$position`, renumbering every attachment so the order stays gapless.
      */
-    public function reorderMedia(int $attachmentId, int $position): void
+    public function reorderMedia(int $attachmentId, int $position, MediaAttachmentService $mediaAttachments): void
     {
-        DB::transaction(function () use ($attachmentId, $position): void {
-            $attachment = $this->product->mediaAttachments()->findOrFail($attachmentId);
-            $siblings = $this->product->mediaAttachments()->whereKeyNot($attachment->id)->get();
-
-            $siblings->splice(max(0, min($position, $siblings->count())), 0, [$attachment]);
-
-            $siblings->values()->each(function (MediaAttachment $sibling, int $index): void {
-                if ($sibling->sort_order !== $index) {
-                    $sibling->update(['sort_order' => $index]);
-                }
-            });
-        });
+        $mediaAttachments->move($mediaAttachments->findFor($this->product, $attachmentId), $position);
 
         unset($this->attachments);
     }
@@ -183,16 +148,13 @@ new class extends Component {
     /**
      * Move a piece of media to the front so it becomes the product's cover.
      */
-    public function makeCover(int $attachmentId): void
+    public function makeCover(int $attachmentId, MediaAttachmentService $mediaAttachments): void
     {
-        $this->reorderMedia($attachmentId, 0);
+        $this->reorderMedia($attachmentId, 0, $mediaAttachments);
 
         $this->dispatch('toast', message: __('Cover updated.'), variant: 'success');
     }
 
-    /**
-     * Detach media from the product only. The file stays in the gallery, which is the one place media is deleted.
-     */
     /**
      * The attachment shown in the read-only details modal.
      */
@@ -229,15 +191,18 @@ new class extends Component {
 
     public function viewMedia(int $attachmentId): void
     {
-        $this->viewingAttachmentId = $this->product->mediaAttachments()->findOrFail($attachmentId)->id;
+        $this->viewingAttachmentId = app(MediaAttachmentService::class)->findFor($this->product, $attachmentId)->id;
         unset($this->viewingAttachment, $this->viewingNavigation);
 
         $this->dispatch('open-modal', name: 'media-details');
     }
 
-    public function detachMedia(int $attachmentId): void
+    /**
+     * Detach media from the product only. The file stays in the gallery, which is the one place media is deleted.
+     */
+    public function detachMedia(int $attachmentId, MediaAttachmentService $mediaAttachments): void
     {
-        $this->product->mediaAttachments()->findOrFail($attachmentId)->delete();
+        $mediaAttachments->detach($mediaAttachments->findFor($this->product, $attachmentId));
 
         if ($this->viewingAttachmentId === $attachmentId) {
             $this->viewingAttachmentId = null;

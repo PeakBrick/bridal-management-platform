@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\ProductCategory;
+use App\Services\ProductCategoryService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
@@ -55,7 +56,7 @@ new #[Title('Product categories')] class extends Component {
         $this->dispatch('open-modal', name: 'category-form');
     }
 
-    public function save(): void
+    public function save(ProductCategoryService $categoryService): void
     {
         $this->name = trim($this->name);
 
@@ -63,9 +64,10 @@ new #[Title('Product categories')] class extends Component {
             'name' => ['required', 'string', 'max:255', Rule::unique('product_categories', 'name')->ignore($this->editingCategoryId)],
         ]);
 
-        ProductCategory::query()->updateOrCreate(['id' => $this->editingCategoryId], [
-            'name' => $validated['name'],
-        ]);
+        $categoryService->save(
+            $this->editingCategoryId ? ProductCategory::query()->findOrFail($this->editingCategoryId) : null,
+            $validated['name'],
+        );
 
         $message = $this->editingCategoryId ? __('Category updated.') : __('Category added.');
 
@@ -74,17 +76,17 @@ new #[Title('Product categories')] class extends Component {
         $this->dispatch('toast', message: $message, variant: 'success');
     }
 
-    public function delete(int $categoryId): void
+    public function delete(int $categoryId, ProductCategoryService $categoryService): void
     {
-        $category = ProductCategory::query()->withCount('products')->findOrFail($categoryId);
+        $category = ProductCategory::query()->findOrFail($categoryId);
 
-        if ($category->products_count > 0) {
+        if (! $categoryService->canDelete($category)) {
             $this->dispatch('toast', message: __('This category still has products. Move them to another category first.'), variant: 'danger');
 
             return;
         }
 
-        $category->delete();
+        $categoryService->delete($category);
 
         $this->dispatch('toast', message: __('Category deleted.'), variant: 'success');
     }

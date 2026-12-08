@@ -2,6 +2,7 @@
     Toast stack, rendered once in the layout. Trigger a toast from Livewire with
     `$this->dispatch('toast', message: 'Saved', variant: 'success')` or from Alpine with
     `$dispatch('toast', { message: 'Saved', variant: 'success' })`.
+    To show one after a redirect, flash it: `session()->flash('toast', ['message' => 'Saved', 'variant' => 'success'])`.
 --}}
 <div
     x-data="{
@@ -16,6 +17,7 @@
         },
     }"
     x-on:toast.window="add($event.detail)"
+    @if (session()->has('toast')) x-init="add(@js(session('toast')))" @endif
     aria-live="polite"
     class="pointer-events-none fixed inset-x-4 bottom-4 z-[60] flex flex-col items-end gap-2 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-96"
 >
