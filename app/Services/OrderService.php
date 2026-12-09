@@ -235,7 +235,7 @@ class OrderService
     /**
      * An amount as a plain two-decimal string, e.g. "1250.50", the form amounts are stored and compared in.
      */
-    private function formatAmount(float $amount): string
+    public function formatAmount(float $amount): string
     {
         return number_format($amount, 2, '.', '');
     }

@@ -24,8 +24,8 @@ class MediaUploader
     public function acceptedTypes(bool $allowDocuments = false): array
     {
         return $allowDocuments
-            ? [MediaType::Image, MediaType::Video, MediaType::Document]
-            : [MediaType::Image, MediaType::Video];
+            ? [...MediaAttachmentService::ATTACHABLE_TYPES, MediaType::Document]
+            : MediaAttachmentService::ATTACHABLE_TYPES;
     }
 
     /**

@@ -23,6 +23,8 @@ use Illuminate\Support\Carbon;
  */
 class DashboardMetrics
 {
+    public function __construct(private OrderService $orderService) {}
+
     /**
      * Headline numbers, comparing this month with last month.
      *
@@ -127,14 +129,11 @@ class DashboardMetrics
      */
     public function ordersByStatus(): array
     {
-        $counts = Order::query()
-            ->selectRaw('status, count(*) as aggregate')
-            ->groupBy('status')
-            ->pluck('aggregate', 'status');
+        $counts = $this->orderService->countsByStatus();
 
         return array_map(fn (OrderStatus $status): array => [
             'label' => $status->label(),
-            'value' => (int) ($counts[$status->value] ?? 0),
+            'value' => $counts[$status->value],
         ], OrderStatus::cases());
     }
 

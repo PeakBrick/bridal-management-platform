@@ -154,7 +154,7 @@ new #[Title('New order')] class extends Component {
     public function depositPaid(): string
     {
         return $this->includesHire && $this->depositReceived && is_numeric($this->securityDepositAmount)
-            ? number_format(max((float) $this->securityDepositAmount, 0), 2, '.', '')
+            ? app(OrderService::class)->formatAmount(max((float) $this->securityDepositAmount, 0))
             : '0.00';
     }
 
@@ -166,7 +166,7 @@ new #[Title('New order')] class extends Component {
     {
         $amountPaid = is_numeric($this->amountPaid) ? (float) $this->amountPaid : 0.0;
 
-        return number_format(max((float) $this->total - $amountPaid, 0), 2, '.', '');
+        return app(OrderService::class)->formatAmount(max((float) $this->total - $amountPaid, 0));
     }
 
     /**
@@ -788,7 +788,7 @@ new #[Title('New order')] class extends Component {
         <x-admin.card :title="__('Summary')">
             <div class="flex flex-col gap-4">
                 <x-admin.field :label="__('Status')" for="order-status" name="status" required>
-                    <x-admin.select id="order-status" wire:model="status" :options="collect(OrderStatus::cases())->reject(fn ($case) => $case === OrderStatus::Cancelled)->mapWithKeys(fn ($case) => [$case->value => $case->label()])" />
+                    <x-admin.select id="order-status" wire:model="status" :options="Arr::except(OrderStatus::options(), OrderStatus::Cancelled->value)" />
                 </x-admin.field>
 
                 @if ($step !== $this::ITEMS_STEP)
