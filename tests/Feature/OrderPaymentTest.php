@@ -2,7 +2,6 @@
 
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
-use App\Enums\TransactionStatus;
 use App\Enums\TransactionType;
 use App\Models\HireDetail;
 use App\Models\Order;
@@ -18,7 +17,7 @@ beforeEach(function () {
 });
 
 test('a payment can be added to an order that has already been created', function () {
-    Transaction::factory()->for($this->order, 'transactionable')->create(['type' => TransactionType::Income, 'status' => TransactionStatus::Completed, 'amount' => '200.00']);
+    Transaction::factory()->income()->for($this->order, 'transactionable')->create(['amount' => '200.00']);
 
     Livewire::test('pages::admin.orders')
         ->call('startPayment', $this->order->id)
@@ -46,7 +45,7 @@ test('a payment can be added to an order that has already been created', functio
 
 test('an outstanding security deposit can be taken after the order is created', function () {
     $hireDetail = HireDetail::factory()->for($this->order)->create(['security_deposit_amount' => '150.00']);
-    Transaction::factory()->for($this->order, 'transactionable')->create(['type' => TransactionType::Income, 'status' => TransactionStatus::Completed, 'amount' => '500.00']);
+    Transaction::factory()->income()->for($this->order, 'transactionable')->create(['amount' => '500.00']);
 
     Livewire::test('pages::admin.orders')
         ->call('startPayment', $this->order->id)
@@ -61,7 +60,7 @@ test('an outstanding security deposit can be taken after the order is created', 
 
 test('a payment cannot be more than what is outstanding', function () {
     HireDetail::factory()->for($this->order)->create(['security_deposit_amount' => '150.00']);
-    Transaction::factory()->for($this->order, 'transactionable')->create(['type' => TransactionType::Income, 'status' => TransactionStatus::Completed, 'amount' => '450.00']);
+    Transaction::factory()->income()->for($this->order, 'transactionable')->create(['amount' => '450.00']);
 
     Livewire::test('pages::admin.orders')
         ->call('startPayment', $this->order->id)
@@ -79,8 +78,8 @@ test('a payment cannot be more than what is outstanding', function () {
 });
 
 test('pending payments and expenses do not count towards what has been paid', function () {
-    Transaction::factory()->for($this->order, 'transactionable')->create(['type' => TransactionType::Income, 'status' => TransactionStatus::Pending, 'amount' => '100.00']);
-    Transaction::factory()->for($this->order, 'transactionable')->create(['type' => TransactionType::Expense, 'status' => TransactionStatus::Completed, 'amount' => '100.00']);
+    Transaction::factory()->income()->pending()->for($this->order, 'transactionable')->create(['amount' => '100.00']);
+    Transaction::factory()->expense()->for($this->order, 'transactionable')->create(['amount' => '100.00']);
 
     Livewire::test('pages::admin.orders')
         ->call('startPayment', $this->order->id)

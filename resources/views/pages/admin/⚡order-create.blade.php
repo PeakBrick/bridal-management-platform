@@ -6,14 +6,12 @@ use App\Enums\OrderItemType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\ProductStatus;
-use App\Models\Country;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
 use App\Services\CustomerService;
 use App\Services\OrderService;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -116,13 +114,10 @@ new #[Title('New order')] class extends Component {
      */
     protected function quantitiesOnOrder(): array
     {
-        $quantities = [];
-
-        foreach ($this->items as $item) {
-            $quantities[(int) $item['product_id']] = ($quantities[(int) $item['product_id']] ?? 0) + (int) $item['quantity'];
-        }
-
-        return $quantities;
+        return array_combine(
+            array_map(intval(...), array_column($this->items, 'product_id')),
+            array_map(intval(...), array_column($this->items, 'quantity')),
+        );
     }
 
     /**
@@ -189,22 +184,19 @@ new #[Title('New order')] class extends Component {
     public function selectedCustomer(): ?Customer
     {
         return $this->customerId
-            ? Customer::query()->with(['emails' => fn ($query) => $query->orderByDesc('is_primary'), 'phones' => fn ($query) => $query->with('country')->orderByDesc('is_primary')])->find($this->customerId)
+            ? Customer::query()->withPrimaryContacts()->find($this->customerId)
             : null;
     }
 
     /**
      * Dial code options keyed by country id, e.g. "Uganda (+256)".
      *
-     * @return SupportCollection<int, string>
+     * @return array<int, string>
      */
     #[Computed(persist: true)]
-    public function phoneCountries(): SupportCollection
+    public function phoneCountries(): array
     {
-        return Country::query()
-            ->orderBy('name')
-            ->get(['id', 'name', 'dial_code'])
-            ->mapWithKeys(fn (Country $country): array => [$country->id => "{$country->name} ({$country->dial_code})"]);
+        return app(CustomerService::class)->phoneCountryOptions();
     }
 
     /**
@@ -336,7 +328,6 @@ new #[Title('New order')] class extends Component {
 
         $validatedPayment = $this->validate([
             'amountPaid' => ['required', 'numeric', 'min:0', "max:{$this->total}"],
-            'depositReceived' => ['boolean'],
             'paymentMethod' => [Rule::requiredIf((float) $this->amountPaid > 0 || (float) $this->depositPaid > 0), 'nullable', Rule::enum(PaymentMethod::class)],
             'paymentReference' => ['nullable', 'string', 'max:255'],
         ], [
@@ -347,10 +338,11 @@ new #[Title('New order')] class extends Component {
             'paymentReference' => __('reference'),
         ]);
 
-        $includesHire = $orderService->includesHire($this->items);
+        $includesHire = $this->includesHire;
         $depositPaid = $this->depositPaid;
+        $takesPayment = (float) $validatedPayment['amountPaid'] > 0 || (float) $depositPaid > 0;
 
-        $order = DB::transaction(function () use ($validated, $validatedItems, $validatedPayment, $includesHire, $depositPaid, $orderService, $customerService): Order {
+        $order = DB::transaction(function () use ($validated, $validatedItems, $validatedPayment, $includesHire, $depositPaid, $takesPayment, $orderService, $customerService): Order {
             $customer = $validated['customerMode'] === 'new'
                 ? $customerService->save(null, [
                     'name' => $validated['customerName'],
@@ -378,12 +370,12 @@ new #[Title('New order')] class extends Component {
                     'hire_end_date' => $validated['hireEndDate'],
                     'security_deposit_amount' => $validated['securityDepositAmount'],
                 ] : null,
-                [
-                    'payment_method' => PaymentMethod::tryFrom((string) $validatedPayment['paymentMethod']) ?? PaymentMethod::Cash,
+                $takesPayment ? [
+                    'payment_method' => PaymentMethod::from($validatedPayment['paymentMethod']),
                     'amount' => $validatedPayment['amountPaid'],
                     'deposit' => $depositPaid,
                     'reference' => $validatedPayment['paymentReference'],
-                ],
+                ] : null,
             );
         });
 
@@ -618,7 +610,7 @@ new #[Title('New order')] class extends Component {
 
                                     <div class="grid grid-cols-3 gap-3">
                                         <x-admin.field :label="__('Type')" for="item-{{ $index }}-type">
-                                            <x-admin.select id="item-{{ $index }}-type" wire:model.live="items.{{ $index }}.type" :options="collect(OrderItemType::cases())->mapWithKeys(fn ($case) => [$case->value => $case->label()])" />
+                                            <x-admin.select id="item-{{ $index }}-type" wire:model.live="items.{{ $index }}.type" :options="OrderItemType::options()" />
                                         </x-admin.field>
                                         <x-admin.field :label="__('Quantity')" for="item-{{ $index }}-quantity">
                                             <x-admin.input id="item-{{ $index }}-quantity" type="number" min="1" step="1" :max="$product?->quantity" wire:model.live.debounce.400ms="items.{{ $index }}.quantity" />
@@ -652,19 +644,9 @@ new #[Title('New order')] class extends Component {
 
                     @if ($customerMode === 'existing')
                         @if ($customer = $this->selectedCustomer)
-                            @php($primaryEmail = $customer->emails->first())
-                            @php($primaryPhone = $customer->phones->first())
-
                             <div class="flex items-center gap-3 rounded-xl p-4 ring-1 ring-stone-200/70">
                                 <x-admin.avatar :name="$customer->name" />
-                                <div class="min-w-0 flex-1">
-                                    <p class="truncate text-sm font-medium text-stone-900">{{ $customer->name }}</p>
-                                    <p class="truncate text-xs text-stone-500">
-                                        {{ $customer->type->label() }}
-                                        @if ($primaryEmail) · {{ $primaryEmail->email_address }} @endif
-                                        @if ($primaryPhone) · {{ trim(($primaryPhone->country?->dial_code ?? '').' '.$primaryPhone->phone) }} @endif
-                                    </p>
-                                </div>
+                                <x-admin.customer-summary :customer="$customer" />
                                 <x-admin.button variant="secondary" size="sm" wire:click="clearCustomer">{{ __('Change') }}</x-admin.button>
                             </div>
                         @else
@@ -690,20 +672,10 @@ new #[Title('New order')] class extends Component {
                                 @else
                                     <ul class="divide-y divide-stone-100 rounded-xl ring-1 ring-stone-200/70" wire:loading.class="opacity-60" wire:target="customerSearch">
                                         @foreach ($this->customerResults as $result)
-                                            @php($resultEmail = $result->emails->first())
-                                            @php($resultPhone = $result->phones->first())
-
                                             <li wire:key="customer-result-{{ $result->id }}">
                                                 <button type="button" wire:click="selectCustomer({{ $result->id }})" class="flex w-full items-center gap-3 px-4 py-3 text-left transition first:rounded-t-xl last:rounded-b-xl hover:bg-brand-50 focus-visible:bg-brand-50 focus-visible:outline-none">
                                                     <x-admin.avatar :name="$result->name" size="sm" />
-                                                    <span class="min-w-0 flex-1">
-                                                        <span class="block truncate text-sm font-medium text-stone-900">{{ $result->name }}</span>
-                                                        <span class="block truncate text-xs text-stone-500">
-                                                            {{ $result->type->label() }}
-                                                            @if ($resultEmail) · {{ $resultEmail->email_address }} @endif
-                                                            @if ($resultPhone) · {{ trim(($resultPhone->country?->dial_code ?? '').' '.$resultPhone->phone) }} @endif
-                                                        </span>
-                                                    </span>
+                                                    <x-admin.customer-summary :customer="$result" />
                                                     <x-admin.icon name="chevron-right" class="size-4 text-stone-400" />
                                                 </button>
                                             </li>
@@ -761,7 +733,7 @@ new #[Title('New order')] class extends Component {
                                 <x-admin.input id="hire-end" type="date" wire:model="hireEndDate" />
                             </x-admin.field>
                             <x-admin.field :label="__('ID held')" for="hire-id-type" name="idType" required>
-                                <x-admin.select id="hire-id-type" wire:model="idType" :options="collect(IdType::cases())->mapWithKeys(fn ($case) => [$case->value => $case->label()])" />
+                                <x-admin.select id="hire-id-type" wire:model="idType" :options="IdType::options()" />
                             </x-admin.field>
                             <x-admin.field :label="__('Security deposit')" for="hire-deposit" name="securityDepositAmount" required>
                                 <x-admin.input id="hire-deposit" type="number" min="0" step="any" wire:model="securityDepositAmount" :prefix="config('app.currency')" />

@@ -71,10 +71,7 @@ class CustomerService
         }
 
         return Customer::query()
-            ->with([
-                'emails' => fn ($query) => $query->orderByDesc('is_primary'),
-                'phones' => fn ($query) => $query->with('country')->orderByDesc('is_primary'),
-            ])
+            ->withPrimaryContacts()
             ->where(fn ($query) => $query
                 ->where('name', 'like', "%{$term}%")
                 ->orWhereRelation('emails', 'email_address', 'like', "%{$term}%")
@@ -83,6 +80,20 @@ class CustomerService
             ->latest('id')
             ->limit($limit)
             ->get();
+    }
+
+    /**
+     * Dial code options for phone number inputs, keyed by country id, e.g. "Uganda (+256)".
+     *
+     * @return array<int, string>
+     */
+    public function phoneCountryOptions(): array
+    {
+        return Country::query()
+            ->orderBy('name')
+            ->get(['id', 'name', 'dial_code'])
+            ->mapWithKeys(fn (Country $country): array => [$country->id => "{$country->name} ({$country->dial_code})"])
+            ->all();
     }
 
     /**

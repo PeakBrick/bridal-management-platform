@@ -99,7 +99,7 @@ class OrderService
      */
     public function amountPaid(Order $order): string
     {
-        return number_format((float) $this->completedIncome($order->transactions())->sum('amount'), 2, '.', '');
+        return $this->formatAmount((float) $this->completedIncome($order->transactions())->sum('amount'));
     }
 
     /**
@@ -107,7 +107,7 @@ class OrderService
      */
     public function balanceDue(Order $order): string
     {
-        return number_format(max((float) $order->total_amount - (float) $this->amountPaid($order), 0), 2, '.', '');
+        return $this->formatAmount(max((float) $order->total_amount - (float) $this->amountPaid($order), 0));
     }
 
     /**
@@ -118,12 +118,12 @@ class OrderService
         $hireDetail = $order->hireDetail;
 
         if (! $hireDetail) {
-            return '0.00';
+            return $this->formatAmount(0);
         }
 
         $received = (float) $this->completedIncome($hireDetail->transactions())->sum('amount');
 
-        return number_format(max((float) $hireDetail->security_deposit_amount - $received, 0), 2, '.', '');
+        return $this->formatAmount(max((float) $hireDetail->security_deposit_amount - $received, 0));
     }
 
     public function updateStatus(Order $order, OrderStatus $status): Order
@@ -195,7 +195,7 @@ class OrderService
             $totalInCents += (int) round((float) $item['unit_price'] * 100) * (int) $item['quantity'];
         }
 
-        return number_format($totalInCents / 100, 2, '.', '');
+        return $this->formatAmount($totalInCents / 100);
     }
 
     /**
@@ -230,6 +230,14 @@ class OrderService
         }
 
         return $countsByStatus;
+    }
+
+    /**
+     * An amount as a plain two-decimal string, e.g. "1250.50", the form amounts are stored and compared in.
+     */
+    private function formatAmount(float $amount): string
+    {
+        return number_format($amount, 2, '.', '');
     }
 
     /**

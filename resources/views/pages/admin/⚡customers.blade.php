@@ -1,11 +1,9 @@
 <?php
 
 use App\Enums\CustomerType;
-use App\Models\Country;
 use App\Models\Customer;
 use App\Services\CustomerService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
@@ -56,10 +54,7 @@ class extends Component {
     public function customers(): LengthAwarePaginator
     {
         return Customer::query()
-            ->with([
-                'emails' => fn($query) => $query->orderByDesc('is_primary'),
-                'phones' => fn($query) => $query->with('country')->orderByDesc('is_primary'),
-            ])
+            ->withPrimaryContacts()
             ->when(CustomerType::tryFrom($this->type), fn($query, CustomerType $type) => $query->where('type', $type))
             ->when($this->search !== '', fn($query) => $query->where(fn($query) => $query
                 ->where('name', 'like', "%{$this->search}%")
@@ -73,15 +68,12 @@ class extends Component {
     /**
      * Dial code options keyed by country id, e.g. "Uganda (+256)".
      *
-     * @return Collection<int, string>
+     * @return array<int, string>
      */
     #[Computed(persist: true)]
-    public function phoneCountries(): Collection
+    public function phoneCountries(): array
     {
-        return Country::query()
-            ->orderBy('name')
-            ->get(['id', 'name', 'dial_code'])
-            ->mapWithKeys(fn(Country $country): array => [$country->id => "{$country->name} ({$country->dial_code})"]);
+        return app(CustomerService::class)->phoneCountryOptions();
     }
 
     public function create(): void

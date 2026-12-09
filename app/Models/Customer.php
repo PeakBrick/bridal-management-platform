@@ -6,6 +6,8 @@ use App\Enums\CustomerType;
 use Carbon\CarbonImmutable;
 use Database\Factories\CustomerFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -42,6 +44,20 @@ class Customer extends Model
         return [
             'type' => CustomerType::class,
         ];
+    }
+
+    /**
+     * Eager loads the customer's emails and phones (with their country), primary ones first.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withPrimaryContacts(Builder $query): void
+    {
+        $query->with([
+            'emails' => fn ($query) => $query->orderByDesc('is_primary'),
+            'phones' => fn ($query) => $query->with('country')->orderByDesc('is_primary'),
+        ]);
     }
 
     /**
