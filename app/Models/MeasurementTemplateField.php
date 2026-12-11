@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\MeasurementUnit;
 use Carbon\CarbonImmutable;
 use Database\Factories\MeasurementTemplateFieldFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -17,9 +18,8 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
  * @property int $measurement_field_id
  * @property string|null $label
  * @property bool $is_required
- * @property string|null $unit
+ * @property MeasurementUnit|null $unit
  * @property int $position
- * @property string|null $section
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
@@ -31,7 +31,6 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
     'is_required',
     'unit',
     'position',
-    'section',
 ])]
 class MeasurementTemplateField extends Pivot
 {
@@ -46,6 +45,7 @@ class MeasurementTemplateField extends Pivot
         return [
             'is_required' => 'boolean',
             'position' => 'integer',
+            'unit' => MeasurementUnit::class,
         ];
     }
 
@@ -70,6 +70,6 @@ class MeasurementTemplateField extends Pivot
      */
     public function values(): HasMany
     {
-        return $this->hasMany(MeasurementValue::class);
+        return $this->hasMany(MeasurementValue::class, 'measurement_template_field_id');
     }
 }

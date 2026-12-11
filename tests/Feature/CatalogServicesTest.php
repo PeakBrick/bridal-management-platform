@@ -28,6 +28,15 @@ test('a product is saved with a blank rent price stored as null', function () {
         ->and($product->quantity)->toBe(2);
 });
 
+test('a product qr code is an inline svg unique to the product', function () {
+    [$first, $second] = Product::factory()->count(2)->create();
+    $productService = app(ProductService::class);
+
+    expect($productService->qrCodeSvg($first))->toStartWith('<svg')
+        ->not->toContain('<?xml')
+        ->not->toBe($productService->qrCodeSvg($second));
+});
+
 test('a product on an order cannot be deleted', function () {
     $item = OrderItem::factory()->create();
     $productService = app(ProductService::class);
@@ -52,7 +61,7 @@ test('a category with products cannot be deleted', function () {
 
     expect(fn () => $categoryService->delete($product->category))->toThrow(DomainException::class);
 
-    $empty = $categoryService->save(null, '  Veils  ');
+    $empty = $categoryService->save(null, '  Veils  ', null);
 
     expect($empty->name)->toBe('Veils');
 

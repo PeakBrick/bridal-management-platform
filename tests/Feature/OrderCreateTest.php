@@ -173,10 +173,11 @@ test('a sale order can be created for an existing customer', function () {
         ->assertSet('step', 3)
         ->assertSet('amountPaid', '59.97')
         ->call('save')
-        ->assertHasNoErrors()
-        ->assertRedirect(route('admin.orders'));
+        ->assertHasNoErrors();
 
     $order = Order::query()->with(['items', 'hireDetail'])->sole();
+
+    $component->assertRedirect(route('admin.orders.show', $order));
 
     expect($order->user_id)->toBe($this->user->id)
         ->and($order->customer_id)->toBe($customer->id)

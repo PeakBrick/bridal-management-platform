@@ -54,7 +54,7 @@ class MeasurementTemplate extends Model
         return $this->belongsToMany(MeasurementField::class, 'measurement_template_fields')
             ->using(MeasurementTemplateField::class)
             ->as('templateField')
-            ->withPivot(['id', 'label', 'is_required', 'unit', 'position', 'section'])
+            ->withPivot(['id', 'label', 'is_required', 'unit', 'position'])
             ->withTimestamps()
             ->orderByPivot('position');
     }
@@ -65,6 +65,14 @@ class MeasurementTemplate extends Model
     public function templateFields(): HasMany
     {
         return $this->hasMany(MeasurementTemplateField::class)->orderBy('position');
+    }
+
+    /**
+     * @return HasMany<ProductCategory, $this>
+     */
+    public function productCategories(): HasMany
+    {
+        return $this->hasMany(ProductCategory::class);
     }
 
     /**

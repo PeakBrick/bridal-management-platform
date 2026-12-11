@@ -6,6 +6,8 @@ use App\Enums\TransactionType;
 use App\Models\Country;
 use App\Models\Customer;
 use App\Models\HireDetail;
+use App\Models\MeasurementTemplate;
+use App\Models\MeasurementTemplateField;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Phone;
@@ -16,6 +18,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorCategory;
+use Database\Factories\MeasurementTemplateFactory;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -66,6 +69,8 @@ test('every admin page renders for a signed in user', function (string $routeNam
     'admin.orders',
     'admin.products',
     'admin.product-categories',
+    'admin.measurement-templates',
+    'admin.measurement-fields',
     'admin.gallery',
     'admin.customers',
     'admin.tasks',
@@ -73,6 +78,15 @@ test('every admin page renders for a signed in user', function (string $routeNam
     'admin.vendors',
     'admin.ui-kit',
 ]);
+
+test('a measurement template page renders its fields', function () {
+    $templateField = MeasurementTemplateField::factory()->create(['label' => 'Full bust']);
+
+    $this->actingAs($this->user)
+        ->get(route('admin.measurement-templates.show', $templateField->template))
+        ->assertOk()
+        ->assertSee('Full bust');
+});
 
 test('the dashboard summarises orders, rentals and income', function () {
     $order = Order::factory()->for($this->user)->create();
@@ -119,6 +133,44 @@ describe('orders', function () {
             ->assertDispatched('toast');
 
         expect($order->fresh()->status)->toBe(OrderStatus::Confirmed);
+    });
+
+    test('the order details page shows the order', function () {
+        $item = OrderItem::factory()->create();
+        $item->order->customer()->associate(Customer::factory()->create(['name' => 'Amara Okafor']))->save();
+
+        $this->actingAs($this->user)
+            ->get(route('admin.orders.show', $item->order))
+            ->assertOk()
+            ->assertSee('Order #'.$item->order_id)
+            ->assertSee($item->product->name)
+            ->assertSee('Amara Okafor');
+    });
+
+    test('an order status can be changed from its details page', function () {
+        $order = Order::factory()->create();
+
+        $this->actingAs($this->user);
+
+        Livewire::test('pages::admin.order', ['order' => $order])
+            ->call('updateStatus', OrderStatus::Confirmed->value)
+            ->assertDispatched('toast', variant: 'success')
+            ->call('updateStatus', 'shipped')
+            ->assertHasErrors('status');
+
+        expect($order->fresh()->status)->toBe(OrderStatus::Confirmed);
+    });
+
+    test('deleting an order from its details page returns to the orders list', function () {
+        $order = Order::factory()->create();
+
+        $this->actingAs($this->user);
+
+        Livewire::test('pages::admin.order', ['order' => $order])
+            ->call('delete')
+            ->assertRedirect(route('admin.orders'));
+
+        $this->assertModelMissing($order);
     });
 
     test('an invalid order status is rejected', function () {
@@ -250,6 +302,60 @@ describe('product categories', function () {
 
         expect($category->fresh()->name)->toBe('Groom suits')
             ->and(ProductCategory::query()->count())->toBe(1);
+    });
+
+    test('a product category can be linked to a measurement template and unlinked again', function () {
+        $template = MeasurementTemplate::factory()->create();
+
+        $this->actingAs($this->user);
+
+        $component = Livewire::test('pages::admin.product-categories')
+            ->call('create')
+            ->set('name', 'Wedding gowns')
+            ->set('measurementTemplateId', $template->id)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $category = ProductCategory::query()->sole();
+        expect($category->measurement_template_id)->toBe($template->id);
+
+        $component->call('edit', $category->id)
+            ->assertSet('measurementTemplateId', $template->id)
+            ->set('measurementTemplateId', null)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect($category->fresh()->measurement_template_id)->toBeNull();
+    });
+
+    test('an inactive or deleted measurement template cannot be newly linked to a category', function (MeasurementTemplateFactory $templateFactory) {
+        $template = $templateFactory->create();
+
+        $this->actingAs($this->user);
+
+        Livewire::test('pages::admin.product-categories')
+            ->set('name', 'Veils')
+            ->set('measurementTemplateId', $template->id)
+            ->call('save')
+            ->assertHasErrors(['measurementTemplateId' => 'exists']);
+    })->with([
+        'inactive template' => fn () => MeasurementTemplate::factory()->inactive(),
+        'deleted template' => fn () => MeasurementTemplate::factory()->trashed(),
+    ]);
+
+    test('a category keeps its measurement template after the template is deactivated', function () {
+        $category = ProductCategory::factory()->withMeasurementTemplate()->create(['name' => 'Suits']);
+        $category->measurementTemplate->update(['is_active' => false]);
+
+        $this->actingAs($this->user);
+
+        Livewire::test('pages::admin.product-categories')
+            ->call('edit', $category->id)
+            ->set('name', 'Groom suits')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect($category->fresh()->measurement_template_id)->not->toBeNull();
     });
 
     test('a product category with products cannot be deleted', function () {

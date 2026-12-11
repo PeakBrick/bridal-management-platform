@@ -5,6 +5,10 @@ namespace App\Services;
 use App\Enums\ProductLocation;
 use App\Enums\ProductStatus;
 use App\Models\Product;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
 use DomainException;
 
 /**
@@ -29,6 +33,17 @@ class ProductService
         ])->save();
 
         return $product;
+    }
+
+    /**
+     * A QR code of the product's ID as an inline SVG, so scanning it gives the ID the order search accepts.
+     */
+    public function qrCodeSvg(Product $product, int $size = 160): string
+    {
+        $svg = (new Writer(new ImageRenderer(new RendererStyle($size, margin: 1), new SvgImageBackEnd)))
+            ->writeString((string) $product->id);
+
+        return substr($svg, (int) strpos($svg, '<svg'));
     }
 
     /**

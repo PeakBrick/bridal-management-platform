@@ -217,6 +217,7 @@ new #[Title('Products')] class extends Component {
                                     <div class="min-w-0">
                                         <a href="{{ route('admin.products.show', $product) }}" wire:navigate class="block truncate font-medium text-stone-900 hover:text-brand-600 hover:underline">{{ $product->name }}</a>
                                         <p class="text-xs text-stone-500">{{ $product->category->name }}</p>
+                                        <p class="text-xs text-stone-400 tabular-nums">#{{ $product->id }}</p>
                                     </div>
                                 </div>
                             </x-admin.table.cell>

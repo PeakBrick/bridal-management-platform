@@ -19,8 +19,8 @@ beforeEach(function () {
 test('a payment can be added to an order that has already been created', function () {
     Transaction::factory()->income()->for($this->order, 'transactionable')->create(['amount' => '200.00']);
 
-    Livewire::test('pages::admin.orders')
-        ->call('startPayment', $this->order->id)
+    Livewire::test('pages::admin.order', ['order' => $this->order])
+        ->call('startPayment')
         ->assertSet('recordingPayment', true)
         ->assertSet('paymentFor', 'balance')
         ->assertSet('paymentAmount', '300.00')
@@ -47,8 +47,8 @@ test('an outstanding security deposit can be taken after the order is created', 
     $hireDetail = HireDetail::factory()->for($this->order)->create(['security_deposit_amount' => '150.00']);
     Transaction::factory()->income()->for($this->order, 'transactionable')->create(['amount' => '500.00']);
 
-    Livewire::test('pages::admin.orders')
-        ->call('startPayment', $this->order->id)
+    Livewire::test('pages::admin.order', ['order' => $this->order])
+        ->call('startPayment')
         ->assertSet('paymentFor', 'deposit')
         ->assertSet('paymentAmount', '150.00')
         ->call('recordPayment')
@@ -62,8 +62,8 @@ test('a payment cannot be more than what is outstanding', function () {
     HireDetail::factory()->for($this->order)->create(['security_deposit_amount' => '150.00']);
     Transaction::factory()->income()->for($this->order, 'transactionable')->create(['amount' => '450.00']);
 
-    Livewire::test('pages::admin.orders')
-        ->call('startPayment', $this->order->id)
+    Livewire::test('pages::admin.order', ['order' => $this->order])
+        ->call('startPayment')
         ->set('paymentAmount', '50.01')
         ->call('recordPayment')
         ->assertHasErrors(['paymentAmount' => 'max'])
@@ -81,18 +81,33 @@ test('pending payments and expenses do not count towards what has been paid', fu
     Transaction::factory()->income()->pending()->for($this->order, 'transactionable')->create(['amount' => '100.00']);
     Transaction::factory()->expense()->for($this->order, 'transactionable')->create(['amount' => '100.00']);
 
-    Livewire::test('pages::admin.orders')
-        ->call('startPayment', $this->order->id)
+    Livewire::test('pages::admin.order', ['order' => $this->order])
+        ->call('startPayment')
         ->assertSet('paymentAmount', '500.00');
 });
 
 test('payments cannot be taken on a cancelled order', function () {
     $this->order->update(['status' => OrderStatus::Cancelled]);
 
-    Livewire::test('pages::admin.orders')
-        ->call('startPayment', $this->order->id)
+    Livewire::test('pages::admin.order', ['order' => $this->order])
+        ->call('startPayment')
         ->call('recordPayment')
         ->assertHasErrors(['paymentAmount']);
 
     expect($this->order->transactions()->count())->toBe(0);
+});
+
+test('the orders list record payment link opens the payment form', function () {
+    Livewire::withQueryParams(['payment' => 1])
+        ->test('pages::admin.order', ['order' => $this->order])
+        ->assertSet('recordingPayment', true)
+        ->assertSet('paymentAmount', '500.00');
+});
+
+test('the payment form does not open from the link once nothing is outstanding', function () {
+    Transaction::factory()->income()->for($this->order, 'transactionable')->create(['amount' => '500.00']);
+
+    Livewire::withQueryParams(['payment' => 1])
+        ->test('pages::admin.order', ['order' => $this->order])
+        ->assertSet('recordingPayment', false);
 });

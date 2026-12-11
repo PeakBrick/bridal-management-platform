@@ -3,6 +3,8 @@
 namespace Database\Factories;
 
 use App\Enums\MeasurementInputType;
+use App\Enums\MeasurementSection;
+use App\Enums\MeasurementUnit;
 use App\Models\MeasurementField;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -22,8 +24,9 @@ class MeasurementFieldFactory extends Factory
             'name' => fake()->word(),
             'key' => fake()->unique()->slug(2),
             'description' => fake()->optional()->sentence(),
+            'section' => fake()->randomElement(MeasurementSection::cases()),
             'input_type' => MeasurementInputType::Number,
-            'default_unit' => 'cm',
+            'default_unit' => MeasurementUnit::Centimeter,
             'options' => null,
         ];
     }

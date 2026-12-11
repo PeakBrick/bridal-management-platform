@@ -9,6 +9,10 @@
             ['label' => __('Customers'), 'route' => 'admin.customers', 'icon' => 'users'],
             ['label' => __('Tasks'), 'route' => 'admin.tasks', 'icon' => 'kanban'],
         ],
+        __('Measurements') => [
+            ['label' => __('Templates'), 'route' => 'admin.measurement-templates', 'icon' => 'file-text'],
+            ['label' => __('Fields'), 'route' => 'admin.measurement-fields', 'icon' => 'sliders'],
+        ],
         __('Finance') => [
             ['label' => __('Transactions'), 'route' => 'admin.transactions', 'icon' => 'wallet'],
             ['label' => __('Vendors'), 'route' => 'admin.vendors', 'icon' => 'truck'],

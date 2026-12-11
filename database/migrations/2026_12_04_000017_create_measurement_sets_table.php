@@ -16,6 +16,7 @@ return new class extends Migration
             $table->foreignId('order_item_id')->constrained()->cascadeOnDelete();
             $table->foreignId('measurement_template_id')->constrained();
             $table->unsignedInteger('measurement_template_version');
+            $table->string('measured_for', 50)->nullable();
             $table->timestamp('taken_at')->nullable();
             $table->text('notes')->nullable();
             $table->timestamps();

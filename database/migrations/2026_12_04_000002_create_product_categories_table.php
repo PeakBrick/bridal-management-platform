@@ -14,6 +14,7 @@ return new class extends Migration
         Schema::create('product_categories', function (Blueprint $table) {
             $table->id();
             $table->string('name')->unique();
+            $table->foreignId('measurement_template_id')->nullable()->constrained()->nullOnDelete();
             $table->timestamps();
         });
     }

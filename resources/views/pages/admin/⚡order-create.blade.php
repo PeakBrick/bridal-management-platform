@@ -381,7 +381,7 @@ new #[Title('New order')] class extends Component {
 
         session()->flash('toast', ['message' => __('Order #:id created.', ['id' => $order->id]), 'variant' => 'success']);
 
-        $this->redirectRoute('admin.orders', navigate: true);
+        $this->redirectRoute('admin.orders.show', $order, navigate: true);
     }
 
     /**

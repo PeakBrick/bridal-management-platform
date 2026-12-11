@@ -10,11 +10,14 @@ use DomainException;
  */
 class ProductCategoryService
 {
-    public function save(?ProductCategory $category, string $name): ProductCategory
+    public function save(?ProductCategory $category, string $name, ?int $measurementTemplateId): ProductCategory
     {
         $category ??= new ProductCategory;
 
-        $category->fill(['name' => trim($name)])->save();
+        $category->fill([
+            'name' => trim($name),
+            'measurement_template_id' => $measurementTemplateId,
+        ])->save();
 
         return $category;
     }

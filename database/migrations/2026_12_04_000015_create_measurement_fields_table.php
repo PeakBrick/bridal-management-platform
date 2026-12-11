@@ -16,6 +16,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('key')->unique();
             $table->text('description')->nullable();
+            $table->string('section');
             $table->string('input_type')->default('number');
             $table->string('default_unit', 20)->nullable();
             $table->json('options')->nullable();

@@ -19,7 +19,6 @@ return new class extends Migration
             $table->boolean('is_required')->default(false);
             $table->string('unit', 20)->nullable();
             $table->unsignedInteger('position')->default(0);
-            $table->string('section')->nullable();
             $table->timestamps();
 
             $table->unique(['measurement_template_id', 'measurement_field_id']);

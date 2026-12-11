@@ -24,9 +24,13 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function (): v
     Route::livewire('/', 'pages::admin.dashboard')->name('dashboard');
     Route::livewire('/orders', 'pages::admin.orders')->name('orders');
     Route::livewire('/orders/create', 'pages::admin.order-create')->name('orders.create');
+    Route::livewire('/orders/{order}', 'pages::admin.order')->name('orders.show');
     Route::livewire('/products', 'pages::admin.products')->name('products');
     Route::livewire('/products/{product}', 'pages::admin.product')->name('products.show');
     Route::livewire('/product-categories', 'pages::admin.product-categories')->name('product-categories');
+    Route::livewire('/measurement-templates', 'pages::admin.measurement-templates')->name('measurement-templates');
+    Route::livewire('/measurement-templates/{template}', 'pages::admin.measurement-template')->name('measurement-templates.show');
+    Route::livewire('/measurement-fields', 'pages::admin.measurement-fields')->name('measurement-fields');
     Route::livewire('/gallery', 'pages::admin.gallery')->name('gallery');
     Route::livewire('/customers', 'pages::admin.customers')->name('customers');
     Route::livewire('/tasks', 'pages::admin.tasks')->name('tasks');

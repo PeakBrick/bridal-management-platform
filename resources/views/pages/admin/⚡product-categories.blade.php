@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\MeasurementTemplate;
 use App\Models\ProductCategory;
 use App\Services\ProductCategoryService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -20,6 +21,8 @@ new #[Title('Product categories')] class extends Component {
 
     public string $name = '';
 
+    public ?int $measurementTemplateId = null;
+
     public function updatedSearch(): void
     {
         $this->resetPage();
@@ -32,10 +35,28 @@ new #[Title('Product categories')] class extends Component {
     public function categories(): LengthAwarePaginator
     {
         return ProductCategory::query()
+            ->with('measurementTemplate')
             ->withCount('products')
             ->when($this->search !== '', fn ($query) => $query->where('name', 'like', "%{$this->search}%"))
             ->orderBy('name')
             ->paginate(15);
+    }
+
+    /**
+     * Active templates, plus the one already linked to the category being edited even if it has since been deactivated.
+     *
+     * @return array<int, string>
+     */
+    #[Computed]
+    public function templateOptions(): array
+    {
+        $linkedTemplateId = $this->linkedTemplateId();
+
+        return MeasurementTemplate::query()
+            ->where(fn ($query) => $query->where('is_active', true)->when($linkedTemplateId, fn ($query) => $query->orWhere('id', $linkedTemplateId)))
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
     }
 
     public function create(): void
@@ -52,6 +73,7 @@ new #[Title('Product categories')] class extends Component {
         $this->resetValidation();
         $this->editingCategoryId = $category->id;
         $this->name = $category->name;
+        $this->measurementTemplateId = $category->measurement_template_id;
 
         $this->dispatch('open-modal', name: 'category-form');
     }
@@ -62,11 +84,19 @@ new #[Title('Product categories')] class extends Component {
 
         $validated = $this->validate([
             'name' => ['required', 'string', 'max:255', Rule::unique('product_categories', 'name')->ignore($this->editingCategoryId)],
-        ]);
+            'measurementTemplateId' => [
+                'nullable',
+                'integer',
+                Rule::exists('measurement_templates', 'id')
+                    ->withoutTrashed()
+                    ->where(fn ($query) => $query->where('is_active', true)->orWhere('id', $this->linkedTemplateId())),
+            ],
+        ], attributes: ['measurementTemplateId' => __('measurement template')]);
 
         $categoryService->save(
             $this->editingCategoryId ? ProductCategory::query()->findOrFail($this->editingCategoryId) : null,
             $validated['name'],
+            $validated['measurementTemplateId'],
         );
 
         $message = $this->editingCategoryId ? __('Category updated.') : __('Category added.');
@@ -91,9 +121,16 @@ new #[Title('Product categories')] class extends Component {
         $this->dispatch('toast', message: __('Category deleted.'), variant: 'success');
     }
 
+    private function linkedTemplateId(): ?int
+    {
+        return $this->editingCategoryId
+            ? ProductCategory::query()->whereKey($this->editingCategoryId)->value('measurement_template_id')
+            : null;
+    }
+
     private function resetForm(): void
     {
-        $this->reset('editingCategoryId', 'name');
+        $this->reset('editingCategoryId', 'name', 'measurementTemplateId');
         $this->resetValidation();
     }
 };
@@ -124,6 +161,7 @@ new #[Title('Product categories')] class extends Component {
                 <x-admin.table>
                     <x-slot:head>
                         <x-admin.table.heading>{{ __('Category') }}</x-admin.table.heading>
+                        <x-admin.table.heading>{{ __('Measurement template') }}</x-admin.table.heading>
                         <x-admin.table.heading align="right">{{ __('Products') }}</x-admin.table.heading>
                         <x-admin.table.heading><span class="sr-only">{{ __('Actions') }}</span></x-admin.table.heading>
                     </x-slot:head>
@@ -138,6 +176,7 @@ new #[Title('Product categories')] class extends Component {
                                     <p class="truncate font-medium text-stone-900">{{ $productCategory->name }}</p>
                                 </div>
                             </x-admin.table.cell>
+                            <x-admin.table.cell>{{ $productCategory->measurementTemplate?->name ?? '—' }}</x-admin.table.cell>
                             <x-admin.table.cell align="right" class="tabular-nums">{{ Number::format($productCategory->products_count) }}</x-admin.table.cell>
                             <x-admin.table.cell align="right">
                                 <div class="flex justify-end gap-1">
@@ -158,6 +197,10 @@ new #[Title('Product categories')] class extends Component {
         <form wire:submit="save" id="category-form" class="grid gap-4">
             <x-admin.field :label="__('Name')" for="category-name" name="name" required>
                 <x-admin.input id="category-name" wire:model="name" :placeholder="__('e.g. Wedding gowns')" />
+            </x-admin.field>
+
+            <x-admin.field :label="__('Measurement template')" for="category-measurement-template" name="measurementTemplateId" :hint="__('Optional. The measurements to take for products in this category.')">
+                <x-admin.select id="category-measurement-template" wire:model="measurementTemplateId" :options="$this->templateOptions" :placeholder="__('No template')" />
             </x-admin.field>
         </form>
 

@@ -26,7 +26,6 @@ class MeasurementTemplateFieldFactory extends Factory
             'is_required' => fake()->boolean(),
             'unit' => null,
             'position' => 0,
-            'section' => fake()->optional()->randomElement(['Upper body', 'Lower body']),
         ];
     }
 }

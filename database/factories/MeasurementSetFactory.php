@@ -23,6 +23,7 @@ class MeasurementSetFactory extends Factory
             'order_item_id' => OrderItem::factory(),
             'measurement_template_id' => MeasurementTemplate::factory(),
             'measurement_template_version' => 1,
+            'measured_for' => fake()->optional()->name(),
             'taken_at' => now(),
             'notes' => fake()->optional()->sentence(),
         ];

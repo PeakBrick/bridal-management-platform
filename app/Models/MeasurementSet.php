@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $order_item_id
  * @property int $measurement_template_id
  * @property int $measurement_template_version
+ * @property string|null $measured_for
  * @property CarbonImmutable|null $taken_at
  * @property string|null $notes
  * @property CarbonImmutable|null $created_at
@@ -24,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'order_item_id',
     'measurement_template_id',
     'measurement_template_version',
+    'measured_for',
     'taken_at',
     'notes',
 ])]
