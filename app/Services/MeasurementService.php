@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\MeasurementInputType;
+use App\Enums\MeasurementSection;
 use App\Enums\MeasurementUnit;
 use App\Models\MeasurementSet;
 use App\Models\MeasurementTemplate;
@@ -36,6 +37,93 @@ class MeasurementService
     public function canCapture(OrderItem $orderItem): bool
     {
         return $this->templateFor($orderItem) !== null && ! $this->hasAllSets($orderItem);
+    }
+
+    /**
+     * Whether the item shows a measurements area: it already has sets, or new ones can be taken with its category's template.
+     * Uses a loaded `measurement_sets_count` when present.
+     */
+    public function showsMeasurements(OrderItem $orderItem): bool
+    {
+        $setCount = $orderItem->measurement_sets_count ?? $orderItem->measurementSets()->count();
+
+        return $setCount > 0 || $this->templateFor($orderItem) !== null;
+    }
+
+    /**
+     * A one-line summary of a set's recorded values in template order, e.g. "Bust 88 cm · Waist 70 cm · Halter neck: Yes".
+     */
+    public function summarise(MeasurementSet $measurementSet): string
+    {
+        $recorded = $measurementSet->values->keyBy('measurement_template_field_id');
+
+        return $measurementSet->template->templateFields
+            ->filter(fn (MeasurementTemplateField $templateField): bool => $recorded->has($templateField->id))
+            ->map(function (MeasurementTemplateField $templateField) use ($recorded): string {
+                $measurementValue = $recorded[$templateField->id];
+                $label = $templateField->label ?? $templateField->field->name;
+
+                return $templateField->field->input_type === MeasurementInputType::Boolean
+                    ? $label.': '.($measurementValue->value === '1' ? __('Yes') : __('No'))
+                    : trim($label.' '.$measurementValue->value.' '.$measurementValue->unit?->value);
+            })
+            ->implode(' · ');
+    }
+
+    /**
+     * The starting form values for a new set: yes/no fields unticked, everything else blank. Keyed by template field id.
+     *
+     * @param  Collection<int, MeasurementTemplateField>  $templateFields
+     * @return array<int, string|bool|null>
+     */
+    public function defaultValues(Collection $templateFields): array
+    {
+        return $templateFields->mapWithKeys(fn (MeasurementTemplateField $templateField): array => [
+            $templateField->id => $templateField->field->input_type === MeasurementInputType::Boolean ? false : null,
+        ])->all();
+    }
+
+    /**
+     * The form values of a recorded set, keyed by template field id; fields without a recorded value start at their default.
+     *
+     * @param  Collection<int, MeasurementTemplateField>  $templateFields
+     * @return array<int, string|bool|null>
+     */
+    public function formValues(MeasurementSet $measurementSet, Collection $templateFields): array
+    {
+        $recorded = $measurementSet->values->pluck('value', 'measurement_template_field_id');
+        $values = $this->defaultValues($templateFields);
+
+        foreach ($templateFields as $templateField) {
+            if ($recorded->has($templateField->id)) {
+                $values[$templateField->id] = $templateField->field->input_type === MeasurementInputType::Boolean
+                    ? $recorded[$templateField->id] === '1'
+                    : $recorded[$templateField->id];
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * Template fields grouped under their section label, sections in body order (upper body first).
+     *
+     * @param  Collection<int, MeasurementTemplateField>  $templateFields
+     * @return array<string, Collection<int, MeasurementTemplateField>>
+     */
+    public function groupBySection(Collection $templateFields): array
+    {
+        $sections = [];
+
+        foreach (MeasurementSection::cases() as $section) {
+            $fields = $templateFields->filter(fn (MeasurementTemplateField $templateField): bool => $templateField->field->section === $section);
+
+            if ($fields->isNotEmpty()) {
+                $sections[$section->label()] = $fields;
+            }
+        }
+
+        return $sections;
     }
 
     /**
@@ -164,9 +252,10 @@ class MeasurementService
     }
 
     /**
-     * Number values record the unit they were taken in, so later changes to the template don't alter their meaning.
+     * The unit a number field is measured in: the template's own unit, else the field's default. Other fields have none.
+     * Number values record it when saved, so later changes to the template don't alter their meaning.
      */
-    private function unitFor(MeasurementTemplateField $templateField): ?MeasurementUnit
+    public function unitFor(MeasurementTemplateField $templateField): ?MeasurementUnit
     {
         if ($templateField->field->input_type !== MeasurementInputType::Number) {
             return null;

@@ -9,6 +9,7 @@ use App\Models\MeasurementTemplateField;
 use App\Models\MeasurementValue;
 use App\Models\ProductCategory;
 use App\Models\User;
+use App\Services\MeasurementTemplateService;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -189,6 +190,15 @@ describe('measurement template fields', function () {
             ->assertHasErrors(['unit']);
 
         expect($template->templateFields()->count())->toBe(0);
+    });
+
+    test('only fields not already on the template can be picked, plus the one being edited', function () {
+        $existing = MeasurementTemplateField::factory()->create();
+        $unused = MeasurementField::factory()->create();
+        $templateService = app(MeasurementTemplateService::class);
+
+        expect(array_keys($templateService->addableFields($existing->template)))->toBe([$unused->id])
+            ->and(array_keys($templateService->addableFields($existing->template, $existing->id)))->toEqualCanonicalizing([$unused->id, $existing->measurement_field_id]);
     });
 
     test('the same field cannot be added to a template twice', function () {

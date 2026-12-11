@@ -49,12 +49,9 @@ class MeasurementFieldService
      */
     public function parseOptions(string $text): array
     {
-        return collect(preg_split('/\R/', $text))
-            ->map(fn (string $option): string => trim($option))
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+        $options = array_map(trim(...), preg_split('/\R/', $text) ?: []);
+
+        return array_values(array_unique(array_filter($options, fn (string $option): bool => $option !== '')));
     }
 
     /**

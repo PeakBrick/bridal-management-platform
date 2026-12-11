@@ -5,8 +5,10 @@ use App\Enums\PaymentMethod;
 use App\Enums\TransactionStatus;
 use App\Models\HireDetail;
 use App\Models\Order;
+use App\Models\Transaction;
 use App\Services\MeasurementService;
 use App\Services\OrderService;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -88,8 +90,16 @@ new class extends Component {
     #[Computed]
     public function canTakePayment(): bool
     {
-        return $this->order->status !== OrderStatus::Cancelled
-            && ((float) $this->payments['balance'] > 0 || (float) $this->payments['depositOutstanding'] > 0);
+        return app(OrderService::class)->canTakePayment($this->details);
+    }
+
+    /**
+     * @return SupportCollection<int, Transaction>
+     */
+    #[Computed]
+    public function paymentHistory(): SupportCollection
+    {
+        return app(OrderService::class)->paymentHistory($this->details);
     }
 
     /**
@@ -106,19 +116,19 @@ new class extends Component {
      */
     public function startPayment(): void
     {
-        $payments = $this->payments;
+        $orderService = app(OrderService::class);
 
         $this->resetValidation();
         $this->reset('paymentMethod', 'paymentReference');
-        $this->paymentFor = (float) $payments['balance'] <= 0 && (float) $payments['depositOutstanding'] > 0 ? 'deposit' : 'balance';
-        $this->paymentAmount = $this->outstandingFor($this->paymentFor);
+        $this->paymentFor = $orderService->defaultPaymentPurpose($this->details);
+        $this->paymentAmount = $orderService->outstandingFor($this->details, $this->paymentFor);
         $this->paymentDate = today()->toDateString();
         $this->recordingPayment = true;
     }
 
-    public function updatedPaymentFor(): void
+    public function updatedPaymentFor(OrderService $orderService): void
     {
-        $this->paymentAmount = $this->outstandingFor($this->paymentFor);
+        $this->paymentAmount = $orderService->outstandingFor($this->details, $this->paymentFor);
     }
 
     public function cancelPayment(): void
@@ -131,11 +141,11 @@ new class extends Component {
     {
         $order = $this->order->fresh('hireDetail');
 
-        if ($order->status === OrderStatus::Cancelled) {
+        if (! $orderService->acceptsPayments($order)) {
             throw ValidationException::withMessages(['paymentAmount' => __('Payments cannot be taken on a cancelled order.')]);
         }
 
-        $outstanding = $this->paymentFor === 'deposit' ? $orderService->depositOutstanding($order) : $orderService->balanceDue($order);
+        $outstanding = $orderService->outstandingFor($order, $this->paymentFor);
 
         $validated = $this->validate([
             'paymentFor' => ['required', Rule::in(['balance', 'deposit'])],
@@ -177,7 +187,7 @@ new class extends Component {
 
         $this->order = $orderService->updateStatus($this->order, OrderStatus::from($status));
 
-        if ($this->order->status === OrderStatus::Cancelled) {
+        if (! $orderService->acceptsPayments($this->order)) {
             $this->recordingPayment = false;
         }
 
@@ -195,18 +205,10 @@ new class extends Component {
         $this->redirectRoute('admin.orders', navigate: true);
     }
 
-    /**
-     * What is outstanding for the given purpose: 'balance' or 'deposit'.
-     */
-    private function outstandingFor(string $paymentFor): string
-    {
-        return $paymentFor === 'deposit' ? $this->payments['depositOutstanding'] : $this->payments['balance'];
-    }
-
     private function refreshAll(): void
     {
         $this->order->unsetRelations();
-        unset($this->details, $this->payments, $this->canTakePayment);
+        unset($this->details, $this->payments, $this->canTakePayment, $this->paymentHistory);
     }
 };
 ?>
@@ -245,7 +247,7 @@ new class extends Component {
             <x-admin.card :title="__('Items')" :description="trans_choice(':count item|:count items', $order->items->count())" :padding="false">
                 <ul class="mt-4 divide-y divide-stone-100 border-t border-stone-100">
                     @forelse ($order->items as $item)
-                        @php($isMeasurable = $item->measurement_sets_count > 0 || app(MeasurementService::class)->templateFor($item) !== null)
+                        @php($isMeasurable = app(MeasurementService::class)->showsMeasurements($item))
                         <li wire:key="order-item-{{ $item->id }}" x-data="{ expanded: false }">
                             <div class="flex items-center gap-3 px-5 py-3.5">
                                 <x-admin.product-thumbnail :product="$item->product" size="sm" />
@@ -260,7 +262,7 @@ new class extends Component {
                                         </button>
                                     @endif
                                 </div>
-                                <p class="text-sm font-semibold text-stone-900 tabular-nums">{{ Number::currency($item->unit_price * $item->quantity) }}</p>
+                                <p class="text-sm font-semibold text-stone-900 tabular-nums">{{ Number::currency(app(OrderService::class)->lineTotal($item)) }}</p>
                             </div>
 
                             @if ($isMeasurable)
@@ -290,7 +292,7 @@ new class extends Component {
                 @endif
 
                 <ul class="divide-y divide-stone-100 rounded-xl ring-1 ring-stone-200/70">
-                    @forelse ($order->transactions->concat($order->hireDetail?->transactions ?? [])->sortBy([['transaction_date', 'asc'], ['id', 'asc']]) as $transaction)
+                    @forelse ($this->paymentHistory as $transaction)
                         <li wire:key="order-transaction-{{ $transaction->id }}" class="flex items-center justify-between gap-3 px-4 py-3">
                             <div class="min-w-0">
                                 <p class="truncate text-sm text-stone-800">{{ $transaction->notes ?? $transaction->type->label() }}</p>

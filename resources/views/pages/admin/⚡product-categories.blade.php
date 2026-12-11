@@ -1,7 +1,7 @@
 <?php
 
-use App\Models\MeasurementTemplate;
 use App\Models\ProductCategory;
+use App\Services\MeasurementTemplateService;
 use App\Services\ProductCategoryService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\Rule;
@@ -50,13 +50,7 @@ new #[Title('Product categories')] class extends Component {
     #[Computed]
     public function templateOptions(): array
     {
-        $linkedTemplateId = $this->linkedTemplateId();
-
-        return MeasurementTemplate::query()
-            ->where(fn ($query) => $query->where('is_active', true)->when($linkedTemplateId, fn ($query) => $query->orWhere('id', $linkedTemplateId)))
-            ->orderBy('name')
-            ->pluck('name', 'id')
-            ->all();
+        return app(MeasurementTemplateService::class)->selectableFor($this->editingCategory());
     }
 
     public function create(): void
@@ -87,9 +81,7 @@ new #[Title('Product categories')] class extends Component {
             'measurementTemplateId' => [
                 'nullable',
                 'integer',
-                Rule::exists('measurement_templates', 'id')
-                    ->withoutTrashed()
-                    ->where(fn ($query) => $query->where('is_active', true)->orWhere('id', $this->linkedTemplateId())),
+                Rule::in(array_keys($this->templateOptions)),
             ],
         ], attributes: ['measurementTemplateId' => __('measurement template')]);
 
@@ -121,11 +113,9 @@ new #[Title('Product categories')] class extends Component {
         $this->dispatch('toast', message: __('Category deleted.'), variant: 'success');
     }
 
-    private function linkedTemplateId(): ?int
+    private function editingCategory(): ?ProductCategory
     {
-        return $this->editingCategoryId
-            ? ProductCategory::query()->whereKey($this->editingCategoryId)->value('measurement_template_id')
-            : null;
+        return $this->editingCategoryId ? ProductCategory::query()->find($this->editingCategoryId) : null;
     }
 
     private function resetForm(): void

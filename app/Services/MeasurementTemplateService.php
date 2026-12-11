@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Enums\MeasurementUnit;
+use App\Models\MeasurementField;
 use App\Models\MeasurementTemplate;
 use App\Models\MeasurementTemplateField;
+use App\Models\ProductCategory;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 
@@ -27,6 +29,42 @@ class MeasurementTemplateService
         ])->save();
 
         return $template;
+    }
+
+    /**
+     * Templates a product category can be linked to, keyed by id: every active template,
+     * plus the one the category already uses even if it has since been deactivated.
+     *
+     * @return array<int, string>
+     */
+    public function selectableFor(?ProductCategory $category): array
+    {
+        $linkedTemplateId = $category?->measurement_template_id;
+
+        return MeasurementTemplate::query()
+            ->where(fn ($query) => $query->where('is_active', true)->when($linkedTemplateId, fn ($query) => $query->orWhere('id', $linkedTemplateId)))
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
+    }
+
+    /**
+     * Measurement fields that can be put on the template, keyed by id: every field not already on it,
+     * plus the one on the entry being edited.
+     *
+     * @return array<int, string>
+     */
+    public function addableFields(MeasurementTemplate $template, ?int $editingTemplateFieldId = null): array
+    {
+        $usedFieldIds = $template->templateFields()
+            ->when($editingTemplateFieldId, fn ($query) => $query->whereKeyNot($editingTemplateFieldId))
+            ->pluck('measurement_field_id');
+
+        return MeasurementField::query()
+            ->whereNotIn('id', $usedFieldIds)
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
     }
 
     /**
@@ -99,9 +137,14 @@ class MeasurementTemplateService
             ->all();
 
         $currentIndex = array_search($templateField->id, $orderedIds, true);
+
+        if (! is_int($currentIndex)) {
+            return;
+        }
+
         $targetIndex = $currentIndex + ($direction < 0 ? -1 : 1);
 
-        if ($currentIndex === false || ! isset($orderedIds[$targetIndex])) {
+        if (! isset($orderedIds[$targetIndex])) {
             return;
         }
 

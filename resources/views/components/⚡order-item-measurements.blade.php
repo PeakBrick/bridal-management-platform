@@ -1,8 +1,6 @@
 <?php
 
-use App\Enums\MeasurementInputType;
 use App\Models\MeasurementSet;
-use App\Models\MeasurementTemplateField;
 use App\Models\OrderItem;
 use App\Services\MeasurementService;
 use Illuminate\Database\Eloquent\Collection;
@@ -45,7 +43,7 @@ new class extends Component {
     public function summaries(): array
     {
         return $this->measurementSets
-            ->mapWithKeys(fn (MeasurementSet $measurementSet): array => [$measurementSet->id => $this->summarise($measurementSet)])
+            ->mapWithKeys(fn (MeasurementSet $measurementSet): array => [$measurementSet->id => app(MeasurementService::class)->summarise($measurementSet)])
             ->all();
     }
 
@@ -82,23 +80,6 @@ new class extends Component {
     public function refreshSets(): void
     {
         unset($this->measurementSets, $this->summaries, $this->canTakeMore);
-    }
-
-    private function summarise(MeasurementSet $measurementSet): string
-    {
-        $recorded = $measurementSet->values->keyBy('measurement_template_field_id');
-
-        return $measurementSet->template->templateFields
-            ->filter(fn (MeasurementTemplateField $templateField): bool => $recorded->has($templateField->id))
-            ->map(function (MeasurementTemplateField $templateField) use ($recorded): string {
-                $measurementValue = $recorded[$templateField->id];
-                $label = $templateField->label ?? $templateField->field->name;
-
-                return $templateField->field->input_type === MeasurementInputType::Boolean
-                    ? $label.': '.($measurementValue->value === '1' ? __('Yes') : __('No'))
-                    : trim($label.' '.$measurementValue->value.' '.$measurementValue->unit?->value);
-            })
-            ->implode(' · ');
     }
 
     private function findSet(int $setId): MeasurementSet

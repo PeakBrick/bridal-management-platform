@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\CustomerType;
 use App\Enums\IdType;
 use App\Enums\OrderItemType;
 use App\Enums\OrderStatus;
@@ -12,11 +13,13 @@ use App\Enums\TransactionType;
 use App\Models\Customer;
 use App\Models\HireDetail;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -24,6 +27,8 @@ use Illuminate\Support\Facades\DB;
  */
 class OrderService
 {
+    public function __construct(private CustomerService $customerService) {}
+
     /**
      * Captures a new order for the customer with its items, total and, when anything is hired, its hire details.
      * Any payment taken, and a security deposit received, are recorded as separate income transactions.
@@ -72,6 +77,119 @@ class OrderService
 
             return $order;
         });
+    }
+
+    /**
+     * Captures a new order for a customer captured at the same time; the customer is only kept if the order is.
+     *
+     * @param  array{name: string, type: CustomerType|string, about: string|null, email: string|null, phone: string|null, phone_country_id: int|string|null}  $customerDetails
+     * @param  list<array{product_id: int, type: OrderItemType, quantity: int, unit_price: string|int|float, is_new?: bool}>  $items
+     * @param  array{id_type: IdType, hire_start_date: string, hire_end_date: string, security_deposit_amount: string|int|float}|null  $hire
+     * @param  array{payment_method: PaymentMethod, amount: string|int|float, deposit: string|int|float, reference: string|null}|null  $payment
+     */
+    public function createWithNewCustomer(User $capturedBy, array $customerDetails, OrderStatus $status, array $items, ?array $hire = null, ?array $payment = null): Order
+    {
+        return DB::transaction(fn (): Order => $this->create(
+            $capturedBy,
+            $this->customerService->save(null, $customerDetails),
+            $status,
+            $items,
+            $hire,
+            $payment,
+        ));
+    }
+
+    /**
+     * Whether a payment is taken when the order is captured: any amount towards the total or any deposit received.
+     */
+    public function takesPayment(string|int|float|null $amountPaid, string|int|float|null $depositPaid): bool
+    {
+        return (float) $amountPaid > 0 || (float) $depositPaid > 0;
+    }
+
+    /**
+     * The security deposit taken when the order is captured: only for hires, and only when it is received.
+     */
+    public function depositTakenNow(bool $includesHire, bool $depositReceived, mixed $securityDepositAmount): string
+    {
+        return $includesHire && $depositReceived && is_numeric($securityDepositAmount)
+            ? $this->formatAmount(max((float) $securityDepositAmount, 0))
+            : $this->formatAmount(0);
+    }
+
+    /**
+     * What is still owed on a total after a payment; a blank or invalid payment counts as nothing paid.
+     */
+    public function balanceAfter(string $total, mixed $amountPaid): string
+    {
+        $paid = is_numeric($amountPaid) ? (float) $amountPaid : 0.0;
+
+        return $this->formatAmount(max((float) $total - $paid, 0));
+    }
+
+    /**
+     * Everything taken when the order is captured: the payment towards the total plus any deposit.
+     */
+    public function amountTakenNow(mixed $amountPaid, string $depositPaid): string
+    {
+        return $this->formatAmount((is_numeric($amountPaid) ? (float) $amountPaid : 0) + (float) $depositPaid);
+    }
+
+    /**
+     * A line's total: its unit price times its quantity.
+     */
+    public function lineTotal(OrderItem $item): string
+    {
+        return $this->totalFor([['quantity' => $item->quantity, 'unit_price' => $item->unit_price]]);
+    }
+
+    /**
+     * Cancelled orders take no further payments.
+     */
+    public function acceptsPayments(Order $order): bool
+    {
+        return $order->status !== OrderStatus::Cancelled;
+    }
+
+    /**
+     * Whether a payment can be recorded now: the order accepts payments and something is still owed.
+     */
+    public function canTakePayment(Order $order): bool
+    {
+        return $this->acceptsPayments($order)
+            && ((float) $this->balanceDue($order) > 0 || (float) $this->depositOutstanding($order) > 0);
+    }
+
+    /**
+     * What a new payment is for by default: the balance, or the deposit once the balance is paid.
+     *
+     * @return 'balance'|'deposit'
+     */
+    public function defaultPaymentPurpose(Order $order): string
+    {
+        return (float) $this->balanceDue($order) <= 0 && (float) $this->depositOutstanding($order) > 0 ? 'deposit' : 'balance';
+    }
+
+    /**
+     * What is outstanding for a payment purpose: 'balance' or 'deposit'.
+     */
+    public function outstandingFor(Order $order, string $purpose): string
+    {
+        return $purpose === 'deposit' ? $this->depositOutstanding($order) : $this->balanceDue($order);
+    }
+
+    /**
+     * Every payment and deposit transaction on the order, oldest first.
+     *
+     * @return SupportCollection<int, Transaction>
+     */
+    public function paymentHistory(Order $order): SupportCollection
+    {
+        return $order->transactions
+            ->toBase()
+            ->concat($order->hireDetail->transactions ?? [])
+            ->sortBy([['transaction_date', 'asc'], ['id', 'asc']])
+            ->values();
     }
 
     /**

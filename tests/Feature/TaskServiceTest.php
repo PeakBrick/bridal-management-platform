@@ -70,3 +70,10 @@ test('a task can be archived', function () {
 
     expect($task->fresh()->is_archived)->toBeTrue();
 });
+
+test('only human users can be assigned tasks', function () {
+    $bot = User::factory()->bot()->create();
+
+    expect(app(TaskService::class)->assignableUsers()->keys()->all())->toBe([$this->user->id])
+        ->and(app(TaskService::class)->assignableUsers()->has($bot->id))->toBeFalse();
+});

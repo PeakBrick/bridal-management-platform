@@ -12,7 +12,6 @@ use App\Models\Product;
 use App\Services\CustomerService;
 use App\Services\OrderService;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -153,9 +152,7 @@ new #[Title('New order')] class extends Component {
     #[Computed]
     public function depositPaid(): string
     {
-        return $this->includesHire && $this->depositReceived && is_numeric($this->securityDepositAmount)
-            ? app(OrderService::class)->formatAmount(max((float) $this->securityDepositAmount, 0))
-            : '0.00';
+        return app(OrderService::class)->depositTakenNow($this->includesHire, $this->depositReceived, $this->securityDepositAmount);
     }
 
     /**
@@ -164,9 +161,16 @@ new #[Title('New order')] class extends Component {
     #[Computed]
     public function balanceDue(): string
     {
-        $amountPaid = is_numeric($this->amountPaid) ? (float) $this->amountPaid : 0.0;
+        return app(OrderService::class)->balanceAfter($this->total, $this->amountPaid);
+    }
 
-        return app(OrderService::class)->formatAmount(max((float) $this->total - $amountPaid, 0));
+    /**
+     * Everything taken now: the payment towards the total plus any deposit received.
+     */
+    #[Computed]
+    public function amountTakenNow(): string
+    {
+        return app(OrderService::class)->amountTakenNow($this->amountPaid, $this->depositPaid);
     }
 
     /**
@@ -308,7 +312,7 @@ new #[Title('New order')] class extends Component {
         $this->resetErrorBag('customerId');
     }
 
-    public function save(OrderService $orderService, CustomerService $customerService): void
+    public function save(OrderService $orderService): void
     {
         try {
             $validatedItems = $this->validateItems();
@@ -328,7 +332,7 @@ new #[Title('New order')] class extends Component {
 
         $validatedPayment = $this->validate([
             'amountPaid' => ['required', 'numeric', 'min:0', "max:{$this->total}"],
-            'paymentMethod' => [Rule::requiredIf((float) $this->amountPaid > 0 || (float) $this->depositPaid > 0), 'nullable', Rule::enum(PaymentMethod::class)],
+            'paymentMethod' => [Rule::requiredIf($orderService->takesPayment($this->amountPaid, $this->depositPaid)), 'nullable', Rule::enum(PaymentMethod::class)],
             'paymentReference' => ['nullable', 'string', 'max:255'],
         ], [
             'amountPaid.max' => __('No more than the order total of :max.'),
@@ -338,46 +342,38 @@ new #[Title('New order')] class extends Component {
             'paymentReference' => __('reference'),
         ]);
 
-        $includesHire = $this->includesHire;
-        $depositPaid = $this->depositPaid;
-        $takesPayment = (float) $validatedPayment['amountPaid'] > 0 || (float) $depositPaid > 0;
+        $orderDetails = [
+            OrderStatus::from($validated['status']),
+            array_map(fn (array $item): array => [
+                'product_id' => (int) $item['product_id'],
+                'type' => OrderItemType::from($item['type']),
+                'quantity' => (int) $item['quantity'],
+                'unit_price' => $item['unit_price'],
+            ], array_values($validatedItems['items'])),
+            $this->includesHire ? [
+                'id_type' => IdType::from($validated['idType']),
+                'hire_start_date' => $validated['hireStartDate'],
+                'hire_end_date' => $validated['hireEndDate'],
+                'security_deposit_amount' => $validated['securityDepositAmount'],
+            ] : null,
+            $orderService->takesPayment($validatedPayment['amountPaid'], $this->depositPaid) ? [
+                'payment_method' => PaymentMethod::from($validatedPayment['paymentMethod']),
+                'amount' => $validatedPayment['amountPaid'],
+                'deposit' => $this->depositPaid,
+                'reference' => $validatedPayment['paymentReference'],
+            ] : null,
+        ];
 
-        $order = DB::transaction(function () use ($validated, $validatedItems, $validatedPayment, $includesHire, $depositPaid, $takesPayment, $orderService, $customerService): Order {
-            $customer = $validated['customerMode'] === 'new'
-                ? $customerService->save(null, [
-                    'name' => $validated['customerName'],
-                    'type' => $validated['customerType'],
-                    'about' => $validated['customerNotes'],
-                    'email' => $validated['customerEmail'],
-                    'phone' => $validated['customerPhone'],
-                    'phone_country_id' => $validated['customerPhoneCountryId'],
-                ])
-                : Customer::query()->findOrFail($validated['customerId']);
-
-            return $orderService->create(
-                auth()->user(),
-                $customer,
-                OrderStatus::from($validated['status']),
-                array_map(fn (array $item): array => [
-                    'product_id' => (int) $item['product_id'],
-                    'type' => OrderItemType::from($item['type']),
-                    'quantity' => (int) $item['quantity'],
-                    'unit_price' => $item['unit_price'],
-                ], array_values($validatedItems['items'])),
-                $includesHire ? [
-                    'id_type' => IdType::from($validated['idType']),
-                    'hire_start_date' => $validated['hireStartDate'],
-                    'hire_end_date' => $validated['hireEndDate'],
-                    'security_deposit_amount' => $validated['securityDepositAmount'],
-                ] : null,
-                $takesPayment ? [
-                    'payment_method' => PaymentMethod::from($validatedPayment['paymentMethod']),
-                    'amount' => $validatedPayment['amountPaid'],
-                    'deposit' => $depositPaid,
-                    'reference' => $validatedPayment['paymentReference'],
-                ] : null,
-            );
-        });
+        $order = $validated['customerMode'] === 'new'
+            ? $orderService->createWithNewCustomer(auth()->user(), [
+                'name' => $validated['customerName'],
+                'type' => $validated['customerType'],
+                'about' => $validated['customerNotes'],
+                'email' => $validated['customerEmail'],
+                'phone' => $validated['customerPhone'],
+                'phone_country_id' => $validated['customerPhoneCountryId'],
+            ], ...$orderDetails)
+            : $orderService->create(auth()->user(), Customer::query()->findOrFail($validated['customerId']), ...$orderDetails);
 
         session()->flash('toast', ['message' => __('Order #:id created.', ['id' => $order->id]), 'variant' => 'success']);
 
@@ -758,7 +754,7 @@ new #[Title('New order')] class extends Component {
                         @endif
                         <div>
                             <dt class="text-xs text-stone-500">{{ __('Taken now') }}</dt>
-                            <dd class="font-semibold text-brand-700 tabular-nums">{{ Number::currency((is_numeric($amountPaid) ? (float) $amountPaid : 0) + (float) $this->depositPaid) }}</dd>
+                            <dd class="font-semibold text-brand-700 tabular-nums">{{ Number::currency($this->amountTakenNow) }}</dd>
                         </div>
                     </dl>
 

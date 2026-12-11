@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\MeasurementInputType;
-use App\Enums\MeasurementSection;
 use App\Models\MeasurementSet;
 use App\Models\MeasurementTemplateField;
 use App\Models\Order;
@@ -75,17 +74,7 @@ new class extends Component {
     #[Computed]
     public function formSections(): array
     {
-        $sections = [];
-
-        foreach (MeasurementSection::cases() as $section) {
-            $fields = $this->formFields->filter(fn (MeasurementTemplateField $templateField): bool => $templateField->field->section === $section);
-
-            if ($fields->isNotEmpty()) {
-                $sections[$section->label()] = $fields;
-            }
-        }
-
-        return $sections;
+        return app(MeasurementService::class)->groupBySection($this->formFields);
     }
 
     /**
@@ -106,7 +95,7 @@ new class extends Component {
             }
 
             $this->takenAt = now()->toDateString();
-            $this->values = $this->defaultValues();
+            $this->values = app(MeasurementService::class)->defaultValues($this->formFields);
         } else {
             $this->fillFromSet($this->findSet($setId));
         }
@@ -169,16 +158,7 @@ new class extends Component {
         $this->takenAt = ($measurementSet->taken_at ?? $measurementSet->created_at)->toDateString();
         $this->notes = $measurementSet->notes ?? '';
 
-        $recorded = $measurementSet->values->pluck('value', 'measurement_template_field_id');
-        $this->values = $this->defaultValues();
-
-        foreach ($this->formFields as $templateField) {
-            if ($recorded->has($templateField->id)) {
-                $this->values[$templateField->id] = $templateField->field->input_type === MeasurementInputType::Boolean
-                    ? $recorded[$templateField->id] === '1'
-                    : $recorded[$templateField->id];
-            }
-        }
+        $this->values = app(MeasurementService::class)->formValues($measurementSet, $this->formFields);
     }
 
     private function findSet(int $setId): MeasurementSet
@@ -187,18 +167,6 @@ new class extends Component {
             ->where('order_item_id', $this->orderItemId)
             ->with(['template', 'values'])
             ->findOrFail($setId);
-    }
-
-    /**
-     * Yes/no fields start unticked; everything else starts blank.
-     *
-     * @return array<int, string|bool|null>
-     */
-    private function defaultValues(): array
-    {
-        return $this->formFields->mapWithKeys(fn (MeasurementTemplateField $templateField): array => [
-            $templateField->id => $templateField->field->input_type === MeasurementInputType::Boolean ? false : null,
-        ])->all();
     }
 
     private function resetForm(): void
@@ -244,8 +212,8 @@ new class extends Component {
                             @foreach ($sectionFields as $templateField)
                                 @php($field = $templateField->field)
                                 @php($inputId = 'measurement-value-'.$templateField->id)
-                                @php($unit = $templateField->unit ?? $field->default_unit)
-                                @php($fieldLabel = ($templateField->label ?? $field->name).($field->input_type === MeasurementInputType::Number && $unit ? ' ('.$unit->value.')' : ''))
+                                @php($unit = app(MeasurementService::class)->unitFor($templateField))
+                                @php($fieldLabel = ($templateField->label ?? $field->name).($unit ? ' ('.$unit->value.')' : ''))
 
                                 <div wire:key="measurement-value-{{ $templateField->id }}">
                                     @if ($field->input_type === MeasurementInputType::Boolean)

@@ -2,9 +2,7 @@
 
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
-use App\Enums\UserType;
 use App\Models\Task;
-use App\Models\User;
 use App\Services\TaskService;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
@@ -63,7 +61,7 @@ new #[Title('Tasks')] class extends Component {
     #[Computed]
     public function users(): Collection
     {
-        return User::query()->where('type', UserType::Human)->orderBy('full_name')->pluck('full_name', 'id');
+        return app(TaskService::class)->assignableUsers();
     }
 
     /**

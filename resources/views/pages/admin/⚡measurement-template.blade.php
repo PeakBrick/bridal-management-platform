@@ -1,9 +1,9 @@
 <?php
 
 use App\Enums\MeasurementUnit;
-use App\Models\MeasurementField;
 use App\Models\MeasurementTemplate;
 use App\Models\MeasurementTemplateField;
+use App\Services\MeasurementService;
 use App\Services\MeasurementTemplateService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\Rule;
@@ -50,15 +50,7 @@ new class extends Component {
     #[Computed]
     public function fieldOptions(): array
     {
-        $usedFieldIds = $this->templateFields
-            ->where('id', '!=', $this->editingTemplateFieldId)
-            ->pluck('measurement_field_id');
-
-        return MeasurementField::query()
-            ->whereNotIn('id', $usedFieldIds)
-            ->orderBy('name')
-            ->pluck('name', 'id')
-            ->all();
+        return app(MeasurementTemplateService::class)->addableFields($this->template, $this->editingTemplateFieldId);
     }
 
     public function create(): void
@@ -189,7 +181,7 @@ new class extends Component {
                             <p class="font-mono text-xs text-stone-500">{{ $templateField->field->key }}</p>
                         </x-admin.table.cell>
                         <x-admin.table.cell>{{ $templateField->field->section->label() }}</x-admin.table.cell>
-                        <x-admin.table.cell>{{ ($templateField->unit ?? $templateField->field->default_unit)?->label() ?? '—' }}</x-admin.table.cell>
+                        <x-admin.table.cell>{{ app(MeasurementService::class)->unitFor($templateField)?->label() ?? '—' }}</x-admin.table.cell>
                         <x-admin.table.cell>
                             @if ($templateField->is_required)
                                 <x-admin.badge variant="brand">{{ __('Required') }}</x-admin.badge>

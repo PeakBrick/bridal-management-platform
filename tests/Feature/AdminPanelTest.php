@@ -337,7 +337,7 @@ describe('product categories', function () {
             ->set('name', 'Veils')
             ->set('measurementTemplateId', $template->id)
             ->call('save')
-            ->assertHasErrors(['measurementTemplateId' => 'exists']);
+            ->assertHasErrors(['measurementTemplateId' => 'in']);
     })->with([
         'inactive template' => fn () => MeasurementTemplate::factory()->inactive(),
         'deleted template' => fn () => MeasurementTemplate::factory()->trashed(),

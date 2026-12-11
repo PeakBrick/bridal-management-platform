@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
+use App\Enums\UserType;
 use App\Models\Task;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -13,6 +15,16 @@ use Illuminate\Support\Facades\DB;
  */
 class TaskService
 {
+    /**
+     * People tasks can be assigned to: human users, not system accounts. Names keyed by user id.
+     *
+     * @return Collection<int, string>
+     */
+    public function assignableUsers(): Collection
+    {
+        return User::query()->where('type', UserType::Human)->orderBy('full_name')->pluck('full_name', 'id');
+    }
+
     /**
      * Creates a task at the bottom of its column, or updates `$task`.
      * `completed_at` is set when a task becomes done, kept while it stays done, and cleared otherwise.
