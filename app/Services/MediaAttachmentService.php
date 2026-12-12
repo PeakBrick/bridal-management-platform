@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -85,6 +86,31 @@ class MediaAttachmentService
     public function findFor(Model $attachable, int $attachmentId): MediaAttachment
     {
         return $this->queryFor($attachable)->findOrFail($attachmentId);
+    }
+
+    /**
+     * Where `$currentId` sits among `$attachments`, and its neighbours, for stepping through them in a viewer.
+     * Everything is null (position 0) when `$currentId` is not among them.
+     *
+     * @param  SupportCollection<int, MediaAttachment>  $attachments  in display order
+     * @return array{attachment: MediaAttachment|null, previousId: int|null, nextId: int|null, position: int, total: int}
+     */
+    public function navigation(SupportCollection $attachments, ?int $currentId): array
+    {
+        $attachments = $attachments->values();
+        $index = $attachments->search(fn (MediaAttachment $attachment): bool => $attachment->id === $currentId);
+
+        if ($index === false) {
+            return ['attachment' => null, 'previousId' => null, 'nextId' => null, 'position' => 0, 'total' => $attachments->count()];
+        }
+
+        return [
+            'attachment' => $attachments->get($index),
+            'previousId' => $attachments->get($index - 1)?->id,
+            'nextId' => $attachments->get($index + 1)?->id,
+            'position' => $index + 1,
+            'total' => $attachments->count(),
+        ];
     }
 
     /**

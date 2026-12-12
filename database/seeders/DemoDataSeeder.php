@@ -8,6 +8,7 @@ use App\Enums\OrderStatus;
 use App\Enums\ProductLocation;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
+use App\Models\Comment;
 use App\Models\Country;
 use App\Models\Customer;
 use App\Models\HireDetail;
@@ -129,7 +130,7 @@ class DemoDataSeeder extends Seeder
 
         foreach (TaskStatus::cases() as $status) {
             foreach (range(0, fake()->numberBetween(2, 4)) as $position) {
-                Task::factory()->create([
+                $task = Task::factory()->create([
                     'title' => fake()->randomElement($taskTitles),
                     'status' => $status,
                     'priority' => fake()->randomElement(TaskPriority::cases()),
@@ -139,6 +140,11 @@ class DemoDataSeeder extends Seeder
                     'due_date' => fake()->optional(0.8)->dateTimeBetween('-3 days', '+14 days'),
                     'completed_at' => $status === TaskStatus::Done ? now() : null,
                 ]);
+
+                Comment::factory()
+                    ->count(fake()->numberBetween(0, 3))
+                    ->state(fn (): array => ['user_id' => $staff->random()->id])
+                    ->create(['commentable_type' => Task::MORPH_ALIAS, 'commentable_id' => $task->id]);
             }
         }
 

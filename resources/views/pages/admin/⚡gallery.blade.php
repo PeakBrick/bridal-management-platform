@@ -55,7 +55,7 @@ new #[Title('Gallery')] class extends Component {
     public function media(): LengthAwarePaginator
     {
         return $this->filteredMediaQuery()
-            ->with('attachments.attachable')
+            ->with(MediaOwners::eagerLoads())
             ->latest()
             ->latest('id')
             ->paginate(24);
@@ -92,7 +92,7 @@ new #[Title('Gallery')] class extends Component {
     public function previewMedia(): ?Media
     {
         return $this->previewingMediaId
-            ? Media::query()->with(['creator', 'attachments.attachable'])->find($this->previewingMediaId)
+            ? Media::query()->with(['creator', ...MediaOwners::eagerLoads()])->find($this->previewingMediaId)
             : null;
     }
 

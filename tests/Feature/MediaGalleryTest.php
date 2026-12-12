@@ -1,10 +1,12 @@
 <?php
 
 use App\Enums\MediaType;
+use App\Models\Comment;
 use App\Models\Customer;
 use App\Models\Media;
 use App\Models\MediaAttachment;
 use App\Models\Product;
+use App\Models\Task;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -173,6 +175,19 @@ test('media attached to something other than a product lists its owner without a
         ->call('preview', $media->id)
         ->assertSee(['Amara Okafor', 'Ivory lace gown'])
         ->assertSeeHtml('href="'.route('admin.products.show', $product).'"');
+});
+
+test('media attached to a task comment names the task it was posted on', function () {
+    $task = Task::factory()->create(['title' => 'Steam the cathedral veil']);
+    $comment = Comment::factory()->for($task, 'commentable')->create();
+    $media = Media::factory()->create();
+    MediaAttachment::factory()->for($media)->for($comment, 'attachable')->create();
+
+    $this->actingAs($this->user);
+
+    Livewire::test('pages::admin.gallery')
+        ->call('preview', $media->id)
+        ->assertSee('Comment on Steam the cathedral veil');
 });
 
 test('a media description can be added, changed and cleared from the preview', function () {

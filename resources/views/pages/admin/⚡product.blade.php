@@ -9,6 +9,7 @@ use App\Services\MediaAttachmentService;
 use App\Services\MediaUploader;
 use App\View\Components\Admin\MediaOwners;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
@@ -162,7 +163,7 @@ new class extends Component {
     public function viewingAttachment(): ?MediaAttachment
     {
         return $this->viewingAttachmentId
-            ? $this->product->mediaAttachments()->with(['media.creator', 'media.attachments.attachable'])->find($this->viewingAttachmentId)
+            ? $this->product->mediaAttachments()->with(['media.creator', ...MediaOwners::eagerLoads('media.attachments.attachable')])->find($this->viewingAttachmentId)
             : null;
     }
 
@@ -174,19 +175,7 @@ new class extends Component {
     #[Computed]
     public function viewingNavigation(): array
     {
-        $attachmentIds = $this->attachments->pluck('id')->values();
-        $index = $attachmentIds->search($this->viewingAttachmentId, strict: true);
-
-        if ($index === false) {
-            return ['previousId' => null, 'nextId' => null, 'position' => 0, 'total' => $attachmentIds->count()];
-        }
-
-        return [
-            'previousId' => $attachmentIds->get($index - 1),
-            'nextId' => $attachmentIds->get($index + 1),
-            'position' => $index + 1,
-            'total' => $attachmentIds->count(),
-        ];
+        return Arr::except(app(MediaAttachmentService::class)->navigation($this->attachments, $this->viewingAttachmentId), 'attachment');
     }
 
     public function viewMedia(int $attachmentId): void

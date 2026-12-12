@@ -2,10 +2,12 @@
 
 namespace App\Providers;
 
+use App\Models\Comment;
 use App\Models\Customer;
 use App\Models\HireDetail;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\Task;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Date;
@@ -32,10 +34,12 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
 
         Relation::enforceMorphMap([
+            Comment::MORPH_ALIAS => Comment::class,
             Customer::MORPH_ALIAS => Customer::class,
             HireDetail::MORPH_ALIAS => HireDetail::class,
             Order::MORPH_ALIAS => Order::class,
             Product::MORPH_ALIAS => Product::class,
+            Task::MORPH_ALIAS => Task::class,
         ]);
     }
 

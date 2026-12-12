@@ -7,9 +7,12 @@ use App\Enums\TaskStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\TaskFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
  * @property int $id
@@ -45,6 +48,8 @@ class Task extends Model
     /** @use HasFactory<TaskFactory> */
     use HasFactory;
 
+    const string MORPH_ALIAS = 'task';
+
     /**
      * @var array<string, mixed>
      */
@@ -71,6 +76,17 @@ class Task extends Model
     }
 
     /**
+     * Tasks still on the board, i.e. not archived.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function onBoard(Builder $query): void
+    {
+        $query->where('is_archived', false);
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function creator(): BelongsTo
@@ -92,5 +108,23 @@ class Task extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    /**
+     * Comments on the task, oldest first.
+     *
+     * @return MorphMany<Comment, $this>
+     */
+    public function comments(): MorphMany
+    {
+        return $this->morphMany(Comment::class, 'commentable')->oldest()->orderBy('id');
+    }
+
+    /**
+     * @return MorphMany<MediaAttachment, $this>
+     */
+    public function mediaAttachments(): MorphMany
+    {
+        return $this->morphMany(MediaAttachment::class, 'attachable')->orderBy('sort_order')->orderBy('id');
     }
 }

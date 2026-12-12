@@ -25,6 +25,14 @@ enum MediaType: string
     }
 
     /**
+     * Whether files of this type can be shown in the in-page media viewer; documents are opened in a new tab instead.
+     */
+    public function isViewable(): bool
+    {
+        return $this !== self::Document;
+    }
+
+    /**
      * MIME types accepted for uploads of this type.
      *
      * @return list<string>

@@ -17,7 +17,7 @@
     x-data="{ open: false }"
     x-on:open-modal.window="if ($event.detail.name === @js($name)) open = true"
     x-on:close-modal.window="if ($event.detail.name === @js($name)) open = false"
-    x-on:keydown.escape.window="open = false"
+    x-on:keydown.escape.document="if (open) { open = false; $event.stopPropagation() }"
     x-show="open"
     x-cloak
     class="fixed inset-0 z-50 overflow-y-auto"

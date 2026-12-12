@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\UserType;
+use App\Models\Comment;
+use App\Models\MediaAttachment;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -87,6 +89,23 @@ class TaskService
                 $sibling->save();
             });
         });
+    }
+
+    /**
+     * The task's images and videos followed by those on its comments, oldest comment first: the order they appear in the task panel.
+     * Documents are left out, as they open in a new tab rather than the viewer.
+     *
+     * @return Collection<int, MediaAttachment>
+     */
+    public function viewableAttachments(Task $task): Collection
+    {
+        $task->loadMissing(['mediaAttachments.media', 'comments.mediaAttachments.media']);
+
+        return $task->mediaAttachments
+            ->toBase()
+            ->merge($task->comments->flatMap(fn (Comment $comment) => $comment->mediaAttachments))
+            ->filter(fn (MediaAttachment $attachment): bool => $attachment->media->type->isViewable())
+            ->values();
     }
 
     public function archive(Task $task): void
